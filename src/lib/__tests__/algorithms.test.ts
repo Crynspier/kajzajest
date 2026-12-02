@@ -117,6 +117,27 @@ describe("Dish availability quorum & confidence", () => {
     assert.equal(res.availability_status, "sold_out");
     assert.ok(res.confidence_score >= 75);
   });
+
+  it("keeps crowdsourced dishes unconfirmed until >= 3 distinct users confirm", () => {
+    const one = computeDishAvailability(
+      "crowdsourced",
+      [{ user_id: "u1", vote: "available", effective_weight: 1.0, created_at: "2026-12-02T12:55:00Z" }],
+      now
+    );
+    assert.equal(one.availability_status, "unconfirmed");
+
+    const three = computeDishAvailability(
+      "crowdsourced",
+      [
+        { user_id: "u1", vote: "available", effective_weight: 1.0, created_at: "2026-12-02T12:55:00Z" },
+        { user_id: "u2", vote: "available", effective_weight: 1.0, created_at: "2026-12-02T12:56:00Z" },
+        { user_id: "u3", vote: "available", effective_weight: 1.0, created_at: "2026-12-02T12:57:00Z" },
+      ],
+      now
+    );
+    assert.equal(three.availability_status, "available");
+    assert.ok(three.confidence_score >= 75);
+  });
 });
 
 describe("Silent trust updates & Croatian slugification", () => {

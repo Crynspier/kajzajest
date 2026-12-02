@@ -159,15 +159,17 @@ export async function GET(request: Request) {
       (c) => c.menu_date === selectedDate
     );
 
-    // Check active user check-in + own ratings
+    // Check active user check-in + own ratings + own votes on selected date's entries
     let checkIn: { active: boolean; zone?: string; expires_at?: string } = {
       active: false,
     };
     const userRatings: Record<string, number> = {};
+    const userVotes: Record<string, "available" | "low" | "sold_out"> = {};
 
+    const entryIds = (entriesRes.data ?? []).map((e) => e.id);
     const user = authRes.data?.user;
     if (user) {
-      const [ciRes, ratingsRes] = await Promise.all([
+      const [ciRes, ratingsRes, votesRes] = await Promise.all([
         db
           .from("check_ins")
           .select("gps_zone, expires_at")
@@ -180,6 +182,14 @@ export async function GET(request: Request) {
           .from("dish_ratings")
           .select("entry_id, stars")
           .eq("user_id", user.id),
+        entryIds.length > 0
+          ? db
+              .from("dish_status_votes")
+              .select("entry_id, vote, created_at")
+              .eq("user_id", user.id)
+              .in("entry_id", entryIds)
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: [] as Array<{ entry_id: string; vote: string }> }),
       ]);
 
       if (ciRes.data) {
@@ -191,6 +201,9 @@ export async function GET(request: Request) {
       }
       for (const r of ratingsRes.data ?? []) {
         userRatings[r.entry_id] = r.stars;
+      }
+      for (const v of votesRes.data ?? []) {
+        userVotes[v.entry_id] = v.vote as "available" | "low" | "sold_out";
       }
     }
 
@@ -223,6 +236,7 @@ export async function GET(request: Request) {
       orderCatalog,
       checkIn,
       userRatings,
+      userVotes,
       mealPermissions,
     });
   } catch (err) {

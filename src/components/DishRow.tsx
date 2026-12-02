@@ -1,13 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, Clock, Lock, Star, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Lock, Star, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { type DailyMenuEntry, useApp } from "@/components/AppProvider";
+import { CROWDSOURCED_CONFIRM_MIN_USERS } from "@/lib/algorithms";
 import type { MealConfirmPermission } from "@/lib/schedule";
 
 interface DishRowProps {
   entry: DailyMenuEntry;
   userRating?: number;
+  userVote?: "available" | "low" | "sold_out";
   permission?: MealConfirmPermission;
   allowRating?: boolean;
 }
@@ -21,6 +23,7 @@ const SOURCE_LABELS = {
 export function DishRow({
   entry,
   userRating,
+  userVote,
   permission,
   allowRating = true,
 }: DishRowProps) {
@@ -58,6 +61,28 @@ export function DishRow({
       await refreshLive();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Potrebna je GPS lokacija.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withdrawVote() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/menu/vote", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entry_id: entry.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error ?? "Povlačenje nije uspjelo.", "error");
+        return;
+      }
+      toast(data.message ?? "Prijava povučena.", "info");
+      setShowActions(false);
+      await refreshLive();
     } finally {
       setBusy(false);
     }
@@ -183,9 +208,9 @@ export function DishRow({
               Pri kraju
             </span>
           ) : isUnconfirmed ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-              <Clock className="h-3 w-3" />
-              Nepotvrđeno
+            <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+              <Clock className="h-3 w-3 text-zinc-400" />
+              Čeka potvrdu ({entry.available_votes}/{CROWDSOURCED_CONFIRM_MIN_USERS})
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -205,16 +230,24 @@ export function DishRow({
                 type="button"
                 disabled={busy}
                 onClick={() => voteStatus("available")}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                  userVote === "available"
+                    ? "border-emerald-400/60 bg-emerald-500/25 text-emerald-200"
+                    : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                }`}
               >
                 <Check className="h-3.5 w-3.5" />
-                Ima ({entry.available_votes})
+                {isUnconfirmed ? "Potvrdi" : "Ima"} ({entry.available_votes})
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => voteStatus("low")}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-500/25 bg-amber-500/10 py-1.5 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
+                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                  userVote === "low"
+                    ? "border-amber-400/60 bg-amber-500/25 text-amber-200"
+                    : "border-amber-500/25 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                }`}
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 Pri kraju ({entry.low_votes})
@@ -223,7 +256,11 @@ export function DishRow({
                 type="button"
                 disabled={busy}
                 onClick={() => voteStatus("sold_out")}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-500/25 bg-red-500/10 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
+                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                  userVote === "sold_out"
+                    ? "border-red-400/60 bg-red-500/25 text-red-200"
+                    : "border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20"
+                }`}
               >
                 <X className="h-3.5 w-3.5" />
                 Nestalo ({entry.sold_out_votes})
@@ -237,6 +274,18 @@ export function DishRow({
                   "Potvrđivanje statusa dostupno je samo tijekom aktivnog termina."}
               </span>
             </div>
+          )}
+
+          {userVote && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={withdrawVote}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] py-1.5 text-xs font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Povuci moju prijavu
+            </button>
           )}
 
           {allowRating && (

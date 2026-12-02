@@ -224,6 +224,8 @@ export interface ComputedDishAvailability {
 const DISH_VOTE_DECAY_LAMBDA = 0.0154; // half-life ~45 min
 export const SOLD_OUT_MIN_USERS = 5;
 export const SOLD_OUT_MIN_WEIGHT = 4.5;
+export const CROWDSOURCED_CONFIRM_MIN_USERS = 3;
+export const CROWDSOURCED_CONFIRM_MIN_WEIGHT = 2.5;
 
 export function computeDishAvailability(
   source: "official" | "crowdsourced" | "permanent_order",
@@ -276,8 +278,9 @@ export function computeDishAvailability(
     }
   }
 
-  // Anti-troll quorum for sold_out: requires >= 5 distinct users AND >= 4.5 weighted votes
-  // (2-4 sold_out votes still surface an early "low / pri kraju" warning without crossing out the dish)
+  // Anti-troll quorum:
+  // - sold_out: requires >= 5 distinct users AND >= 4.5 weighted votes
+  // - crowdsourced (off-menu / cakes / fruit): stays "unconfirmed" until >= 3 distinct users confirm
   let status: AvailabilityStatus = "available";
   if (
     soldOutCount >= SOLD_OUT_MIN_USERS &&
@@ -290,7 +293,11 @@ export function computeDishAvailability(
     (soldOutCount >= 2 && soldOutWeight >= 1.8 && soldOutWeight >= availWeight * 0.5)
   ) {
     status = "low";
-  } else if (source === "crowdsourced" && availCount === 0) {
+  } else if (
+    source === "crowdsourced" &&
+    (availCount < CROWDSOURCED_CONFIRM_MIN_USERS ||
+      availWeight < CROWDSOURCED_CONFIRM_MIN_WEIGHT)
+  ) {
     status = "unconfirmed";
   } else {
     status = "available";
@@ -303,11 +310,14 @@ export function computeDishAvailability(
   } else if (status === "low") {
     confidenceScore = Math.min(95, Math.round(45 + (lowWeight + soldOutWeight * 0.6) * 16));
   } else if (status === "unconfirmed") {
-    confidenceScore = Math.min(35, Math.round(weekdayPrior * 50));
+    confidenceScore = Math.min(
+      65,
+      Math.max(20, Math.round(18 + availWeight * 16 + weekdayPrior * 25))
+    );
   } else {
-    const base = source === "official" ? 68 : source === "permanent_order" ? 78 : 25;
+    const base = source === "official" ? 68 : source === "permanent_order" ? 78 : 52;
     const netPositive = Math.max(0, availWeight - soldOutWeight * 0.5);
-    confidenceScore = Math.min(99, Math.max(15, Math.round(base + netPositive * 11)));
+    confidenceScore = Math.min(99, Math.max(25, Math.round(base + netPositive * 10)));
   }
 
   return {

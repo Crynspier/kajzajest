@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   classifyGpsZone,
   computeDishAvailability,
+  CROWDSOURCED_CONFIRM_MIN_USERS,
   slugifyDishName,
 } from "@/lib/algorithms";
 import {
@@ -328,7 +329,8 @@ export async function POST(request: Request) {
       )
       .single();
 
-    // Award points when vote aligns with or confirms another user's vote
+    // Award points when vote confirms another user's vote, AND award +15 first-spotter bonus
+    // when a crowdsourced dish crosses the 3-person confirmation quorum!
     const distinctUsers = new Set((allVotes ?? []).map((v) => v.user_id));
     let pointsAwarded = 0;
     if (distinctUsers.size >= 2) {
@@ -341,21 +343,148 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      entrySource === "crowdsourced" &&
+      computed.availability_status === "available" &&
+      computed.available_votes >= CROWDSOURCED_CONFIRM_MIN_USERS
+    ) {
+      const firstAvailVote = (allVotes ?? []).find((v) => v.vote === "available");
+      if (firstAvailVote) {
+        const { count: alreadyRewarded } = await admin
+          .from("point_ledger")
+          .select("id", { count: "exact", head: true })
+          .eq("reason", "first_dish_confirmed")
+          .eq("ref_id", targetEntryId);
+
+        if ((alreadyRewarded ?? 0) === 0) {
+          const bonus = await awardPointsWithCap(
+            admin,
+            firstAvailVote.user_id,
+            "first_dish_confirmed",
+            POINTS.FIRST_IN_SLOT_BONUS,
+            targetEntryId
+          );
+          if (firstAvailVote.user_id === user.id) {
+            pointsAwarded += bonus;
+          }
+        }
+      }
+    }
+
+    const msg =
+      vote === "sold_out" && computed.availability_status !== "sold_out"
+        ? `Zabilježeno (${computed.sold_out_votes}/5)! Jelo se prekriži tek kad to potvrdi najmanje 5 osoba.`
+        : entrySource === "crowdsourced" && computed.availability_status === "unconfirmed"
+          ? `Prijavljeno (${computed.available_votes}/${CROWDSOURCED_CONFIRM_MIN_USERS})! Kad potvrde ukupno ${CROWDSOURCED_CONFIRM_MIN_USERS} studenta, postaje potvrđeno i prvi prijavitelj dobiva +15 bodova.`
+          : pointsAwarded > 0
+            ? `Status potvrđen (+${pointsAwarded} bodova)!`
+            : "Status jela ažuriran!";
+
     return NextResponse.json({
       ok: true,
       pointsAwarded,
       entry: updatedEntry,
-      message:
-        vote === "sold_out" && computed.availability_status !== "sold_out"
-          ? `Zabilježeno (${computed.sold_out_votes}/5)! Jelo se prekriži tek kad to potvrdi najmanje 5 različitih osoba.`
-          : pointsAwarded > 0
-            ? `Status ažuriran (+${pointsAwarded} bodova).`
-            : "Status jela ažuriran!",
+      message: msg,
     });
   } catch (err) {
     console.error("POST /api/menu/vote failed:", err);
     return NextResponse.json(
       { error: "Greška pri ažuriranju statusa jela." },
+      { status: 500 }
+    );
+  }
+}
+
+const WithdrawVoteSchema = z.object({
+  entry_id: z.string().uuid(),
+});
+
+export async function DELETE(request: Request) {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Sesija nije pronađena." }, { status: 401 });
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json({ error: "Server nije spojen na Supabase." }, { status: 503 });
+    }
+
+    const parsed = WithdrawVoteSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Neispravan ID stavke." }, { status: 400 });
+    }
+
+    const { entry_id } = parsed.data;
+
+    const { data: entry } = await admin
+      .from("daily_menu_entries")
+      .select("id, source")
+      .eq("id", entry_id)
+      .maybeSingle();
+
+    if (!entry) {
+      return NextResponse.json({ error: "Stavka nije pronađena." }, { status: 404 });
+    }
+
+    // Delete this user's status votes on this entry
+    await admin
+      .from("dish_status_votes")
+      .delete()
+      .eq("entry_id", entry_id)
+      .eq("user_id", user.id);
+
+    const { data: remainingVotes } = await admin
+      .from("dish_status_votes")
+      .select("user_id, vote, effective_weight, created_at")
+      .eq("entry_id", entry_id)
+      .order("created_at", { ascending: true });
+
+    // If it was a crowdsourced / order-report entry with 0 remaining votes, remove the entry cleanly
+    if (
+      (entry.source === "crowdsourced" || entry.source === "permanent_order") &&
+      (remainingVotes ?? []).length === 0
+    ) {
+      await admin.from("daily_menu_entries").delete().eq("id", entry_id);
+      return NextResponse.json({
+        ok: true,
+        removedEntry: true,
+        message: "Tvoja prijava jela je povučena i uklonjena.",
+      });
+    }
+
+    const computed = computeDishAvailability(
+      entry.source as "official" | "crowdsourced" | "permanent_order",
+      remainingVotes ?? [],
+      new Date()
+    );
+
+    await admin
+      .from("daily_menu_entries")
+      .update({
+        availability_status: computed.availability_status,
+        confidence_score: computed.confidence_score,
+        available_votes: computed.available_votes,
+        low_votes: computed.low_votes,
+        sold_out_votes: computed.sold_out_votes,
+        last_confirmed_at: computed.last_confirmed_at,
+      })
+      .eq("id", entry_id);
+
+    return NextResponse.json({
+      ok: true,
+      removedEntry: false,
+      message: "Tvoja prijava je povučena.",
+    });
+  } catch (err) {
+    console.error("DELETE /api/menu/vote failed:", err);
+    return NextResponse.json(
+      { error: "Nije moguće povući prijavu." },
       { status: 500 }
     );
   }

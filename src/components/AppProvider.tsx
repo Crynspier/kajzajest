@@ -92,6 +92,7 @@ export interface LiveDataState {
   orderCatalog: DishCatalogItem[];
   checkIn: { active: boolean; zone?: string; expires_at?: string };
   userRatings: Record<string, number>;
+  userVotes: Record<string, "available" | "low" | "sold_out">;
   mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>>;
 }
 
@@ -113,6 +114,7 @@ interface AppContextValue {
   refreshLive: (dateOverride?: string | null) => Promise<void>;
   selectMenuDate: (date: string) => Promise<void>;
   getGpsPosition: () => Promise<GpsResult>;
+  checkInNow: () => Promise<boolean>;
   devSimulateGps: boolean;
   setDevSimulateGps: (v: boolean) => void;
   canDevSimulate: boolean;
@@ -150,6 +152,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     orderCatalog: [],
     checkIn: { active: false },
     userRatings: {},
+    userVotes: {},
     mealPermissions: {},
   });
 
@@ -199,6 +202,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         orderCatalog: data.orderCatalog ?? [],
         checkIn: data.checkIn ?? { active: false },
         userRatings: data.userRatings ?? {},
+        userVotes: data.userVotes ?? {},
         mealPermissions: data.mealPermissions ?? {},
       });
     } catch {
@@ -321,12 +325,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [canDevSimulate, devSimulateGps]);
 
+  const checkInNow = useCallback(async (): Promise<boolean> => {
+    try {
+      const gps = await getGpsPosition();
+      const res = await fetch("/api/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(gps),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error ?? "Provjera lokacije nije uspjela.", "error");
+        return false;
+      }
+      toast(
+        data.zone === "menza"
+          ? `Lokacija potvrđena: U menzi (~${data.distanceMeters} m). Check-in aktivan 2h!`
+          : `Lokacija potvrđena: Zona doma (~${data.distanceMeters} m). Check-in aktivan 2h!`,
+        "success"
+      );
+      await refreshLive();
+      return true;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "GPS nije dostupan.", "error");
+      return false;
+    }
+  }, [getGpsPosition, refreshLive, toast]);
+
   const value = useMemo(
     () => ({
       live,
       refreshLive,
       selectMenuDate,
       getGpsPosition,
+      checkInNow,
       devSimulateGps,
       setDevSimulateGps,
       canDevSimulate,
@@ -340,6 +372,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshLive,
       selectMenuDate,
       getGpsPosition,
+      checkInNow,
       devSimulateGps,
       canDevSimulate,
       toast,

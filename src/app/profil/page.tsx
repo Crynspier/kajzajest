@@ -59,7 +59,8 @@ interface PointEntry {
 
 const REASON_LABELS: Record<string, string> = {
   crowd_consensus: "Potvrđena prijava gužve",
-  first_report_slot: "Prva prijava u terminu (potvrđeno)",
+  first_report_slot: "Prva prijava gužve (potvrđeno)",
+  first_dish_confirmed: "Prvi prijavio jelo/pult (potvrđeno)",
   dish_confirmed: "Potvrđen status jela",
   dish_rating: "Dnevna ocjena jela",
   daily_streak: "Dnevni niz",

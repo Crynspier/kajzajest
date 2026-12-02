@@ -16,6 +16,7 @@ import { useApp } from "@/components/AppProvider";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CrowdCard } from "@/components/CrowdCard";
 import { DishRow } from "@/components/DishRow";
+import { InstallBanner } from "@/components/InstallBanner";
 import { ThemePicker } from "@/components/ThemePicker";
 import { LINE_2_MODES, QUEUE_STAGES, type QueueStage } from "@/lib/constants";
 
@@ -31,12 +32,14 @@ export default function HomePage() {
   const {
     live,
     refreshLive,
+    checkInNow,
     devSimulateGps,
     setDevSimulateGps,
     canDevSimulate,
     toast,
   } = useApp();
   const [refreshing, setRefreshing] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
   const [showThemeDrawer, setShowThemeDrawer] = useState(false);
 
   const schedule = live.schedule;
@@ -148,6 +151,8 @@ export default function HomePage() {
       </header>
 
       {showThemeDrawer && <ThemePicker />}
+
+      <InstallBanner />
 
       {/* Setup notice if migrations or service key are not configured yet */}
       {(live.needsMigration || !live.serviceConfigured) && !live.loading && (
@@ -285,13 +290,32 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Active 2-hour Check-in indicator */}
-      {live.checkIn.active && (
+      {/* Proactive GPS Check-in strip */}
+      {live.checkIn.active ? (
         <div className="accent-pill flex items-center justify-between rounded-xl px-3.5 py-2 text-xs">
           <span className="flex items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5" />
-            Check-in aktivan ({live.checkIn.zone === "menza" ? "U menzi" : "Zona doma"}) — ocjenjivanje jela otključano
+            Check-in aktivan ({live.checkIn.zone === "menza" ? "U menzi" : "Zona doma"}) — prijave i ocjene otključane
           </span>
+        </div>
+      ) : (
+        <div className="surface-card flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+          <span className="flex items-center gap-1.5 text-zinc-400">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+            U menzi si ili u domu?
+          </span>
+          <button
+            type="button"
+            disabled={checkingIn}
+            onClick={async () => {
+              setCheckingIn(true);
+              await checkInNow();
+              setCheckingIn(false);
+            }}
+            className="accent-pill shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-50"
+          >
+            {checkingIn ? "Provjeravam..." : "Potvrdi GPS"}
+          </button>
         </div>
       )}
 
@@ -364,6 +388,7 @@ export default function HomePage() {
                 key={entry.id}
                 entry={entry}
                 userRating={live.userRatings[entry.id]}
+                userVote={live.userVotes[entry.id]}
                 permission={live.mealPermissions[entry.meal_period]}
               />
             ))}
