@@ -143,7 +143,7 @@ export default function ProfilPage() {
 
   async function connectOAuth(provider: "google" | "discord") {
     const supabase = createSupabaseBrowserClient();
-    const redirectTo = `${window.location.origin}/auth/callback?next=/profil`;
+    const redirectTo = `${window.location.origin}/auth/callback`;
 
     // If user is currently logged in (anonymous OR permanent wanting a 2nd provider), use linkIdentity
     if (user) {
@@ -181,7 +181,7 @@ export default function ProfilPage() {
     setSendingLink(true);
     try {
       const supabase = createSupabaseBrowserClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=/profil`;
+      const redirectTo = `${window.location.origin}/auth/callback`;
 
       if (user?.is_anonymous_auth) {
         const { error } = await supabase.auth.updateUser(
