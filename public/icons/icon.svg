@@ -1,12 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="120" fill="#09090B"/>
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="#2F7D52" fill-opacity="0.16" stroke="#2F7D52" stroke-opacity="0.55" stroke-width="10"/>
-  <path d="M198 186C198 162 215 156 215 134" stroke="#6EE7A8" stroke-width="20" stroke-linecap="round" opacity="0.9"/>
-  <path d="M256 172C256 146 273 140 273 116" stroke="#6EE7A8" stroke-width="20" stroke-linecap="round"/>
-  <path d="M314 186C314 162 331 156 331 134" stroke="#6EE7A8" stroke-width="20" stroke-linecap="round" opacity="0.9"/>
-  <path d="M140 314C140 250 192 198 256 198C320 198 372 250 372 314" fill="#2F7D52" fill-opacity="0.28" stroke="#6EE7A8" stroke-width="22" stroke-linecap="round"/>
-  <path d="M108 326H404" stroke="#6EE7A8" stroke-width="24" stroke-linecap="round"/>
-  <path d="M148 372H364" stroke="#2F7D52" stroke-width="22" stroke-linecap="round"/>
-  <circle cx="404" cy="108" r="34" fill="#2F7D52"/>
-  <circle cx="404" cy="108" r="15" fill="#6EE7A8"/>
+  <!-- Full-bleed maskable background for Android squircle & iOS rounded icons -->
+  <rect width="512" height="512" fill="#09090B"/>
+  <rect width="512" height="512" fill="#2F7D52" fill-opacity="0.14"/>
+
+  <!-- Artwork comfortably inside Android/iOS maskable safe zone (r <= 204 from center) -->
+  <path d="M206 196C206 175 221 169 221 150" stroke="#6EE7A8" stroke-width="18" stroke-linecap="round" opacity="0.9"/>
+  <path d="M256 184C256 161 271 155 271 134" stroke="#6EE7A8" stroke-width="18" stroke-linecap="round"/>
+  <path d="M306 196C306 175 321 169 321 150" stroke="#6EE7A8" stroke-width="18" stroke-linecap="round" opacity="0.9"/>
+
+  <path d="M156 310C156 254.8 200.8 210 256 210C311.2 210 356 254.8 356 310" fill="#2F7D52" fill-opacity="0.28" stroke="#6EE7A8" stroke-width="20" stroke-linecap="round"/>
+  <path d="M126 322H386" stroke="#6EE7A8" stroke-width="22" stroke-linecap="round"/>
+  <path d="M164 362H348" stroke="#2F7D52" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- Live indicator dot pulled cleanly inside the maskable safe zone -->
+  <circle cx="362" cy="148" r="24" fill="#2F7D52"/>
+  <circle cx="362" cy="148" r="10" fill="#6EE7A8"/>
 </svg>

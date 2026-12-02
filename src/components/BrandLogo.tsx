@@ -84,8 +84,8 @@ export function BrandLogo({ className = "h-9 w-9" }: BrandLogoProps) {
       />
 
       {/* Live indicator dot */}
-      <circle cx="31.5" cy="8.5" r="2.75" fill="var(--brand)" />
-      <circle cx="31.5" cy="8.5" r="1.25" fill="var(--brand-fg)" />
+      <circle cx="30.5" cy="9.5" r="2.5" fill="var(--brand)" />
+      <circle cx="30.5" cy="9.5" r="1.1" fill="var(--brand-fg)" />
     </svg>
   );
 }
