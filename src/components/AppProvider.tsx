@@ -16,10 +16,11 @@ import type {
   LineCode,
   MealPeriod,
 } from "@/lib/constants";
-import type {
-  MealConfirmPermission,
-  ResolvedScheduleStatus,
-  WeekDaySlot,
+import {
+  canConfirmMealPeriod,
+  type MealConfirmPermission,
+  type ResolvedScheduleStatus,
+  type WeekDaySlot,
 } from "@/lib/schedule";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -75,6 +76,27 @@ export interface LineStatePayload extends ComputedCrowdState {
   line_code: LineCode;
 }
 
+interface RawLivePayload {
+  loading: boolean;
+  needsMigration: boolean;
+  serviceConfigured: boolean;
+  schedule: ResolvedScheduleStatus | null;
+  weekDays: WeekDayInfo[];
+  lines: {
+    line_1: LineStatePayload | null;
+    line_2: LineStatePayload | null;
+  };
+  weekEntries: DailyMenuEntry[];
+  weekMenuChanges: MenuChangeItem[];
+  pultCatalog: DishCatalogItem[];
+  orderCatalog: DishCatalogItem[];
+  knownDishes: DishCatalogItem[];
+  checkIn: { active: boolean; zone?: string; expires_at?: string };
+  isRegistered: boolean;
+  userRatings: Record<string, number>;
+  userVotes: Record<string, "available" | "low" | "sold_out">;
+}
+
 export interface LiveDataState {
   loading: boolean;
   needsMigration: boolean;
@@ -113,8 +135,8 @@ interface ToastItem {
 
 interface AppContextValue {
   live: LiveDataState;
-  refreshLive: (dateOverride?: string | null) => Promise<void>;
-  selectMenuDate: (date: string) => Promise<void>;
+  refreshLive: () => Promise<void>;
+  selectMenuDate: (date: string) => void;
   getGpsPosition: () => Promise<GpsResult>;
   checkInNow: () => Promise<boolean>;
   devSimulateGps: boolean;
@@ -128,6 +150,8 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+const PERIODS: MealPeriod[] = ["breakfast", "lunch", "dinner", "orders", "all_day"];
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const canDevSimulate =
     process.env.NODE_ENV !== "production" &&
@@ -137,19 +161,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(DEFAULT_THEME_PREFS);
-  const selectedDateRef = useRef<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const toastCounter = useRef(0);
 
-  const [live, setLive] = useState<LiveDataState>({
+  const [raw, setRaw] = useState<RawLivePayload>({
     loading: true,
     needsMigration: false,
     serviceConfigured: true,
     schedule: null,
-    selectedDate: null,
     weekDays: [],
     lines: { line_1: null, line_2: null },
-    entries: [],
-    menuChanges: [],
+    weekEntries: [],
+    weekMenuChanges: [],
     pultCatalog: [],
     orderCatalog: [],
     knownDishes: [],
@@ -157,10 +180,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isRegistered: false,
     userRatings: {},
     userVotes: {},
-    mealPermissions: {},
   });
 
-  // Load & apply saved theme preferences immediately on mount
   useEffect(() => {
     const saved = loadThemePrefs();
     setThemePrefs(saved);
@@ -183,25 +204,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const refreshLive = useCallback(async (dateOverride?: string | null) => {
+  const refreshLive = useCallback(async () => {
     try {
-      const targetDate =
-        dateOverride !== undefined ? dateOverride : selectedDateRef.current;
-      const query = targetDate ? `?date=${encodeURIComponent(targetDate)}` : "";
-      const res = await fetch(`/api/live${query}`, { cache: "no-store" });
+      const res = await fetch("/api/live", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      selectedDateRef.current = data.selectedDate ?? null;
-      setLive({
+      setRaw({
         loading: false,
         needsMigration: Boolean(data.needsMigration),
         serviceConfigured: data.serviceConfigured !== false,
         schedule: data.schedule ?? null,
-        selectedDate: data.selectedDate ?? null,
         weekDays: data.weekDays ?? [],
         lines: data.lines ?? { line_1: null, line_2: null },
-        entries: data.entries ?? [],
-        menuChanges: data.menuChanges ?? [],
+        weekEntries: data.weekEntries ?? data.entries ?? [],
+        weekMenuChanges: data.weekMenuChanges ?? data.menuChanges ?? [],
         pultCatalog: data.pultCatalog ?? [],
         orderCatalog: data.orderCatalog ?? [],
         knownDishes: data.knownDishes ?? [],
@@ -209,20 +225,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isRegistered: Boolean(data.isRegistered),
         userRatings: data.userRatings ?? {},
         userVotes: data.userVotes ?? {},
-        mealPermissions: data.mealPermissions ?? {},
       });
+      setSelectedDate((prev) => prev ?? data.selectedDate ?? data.schedule?.zagrebDate ?? null);
     } catch {
-      setLive((prev) => ({ ...prev, loading: false }));
+      setRaw((prev) => ({ ...prev, loading: false }));
     }
   }, []);
 
-  const selectMenuDate = useCallback(
-    async (date: string) => {
-      selectedDateRef.current = date;
-      await refreshLive(date);
-    },
-    [refreshLive]
-  );
+  // Instant 0ms client-side day switch (full Mon–Sun week is already preloaded!)
+  const selectMenuDate = useCallback((date: string) => {
+    setSelectedDate(date);
+  }, []);
+
+  // Derived view for the currently selected day of the week
+  const live = useMemo<LiveDataState>(() => {
+    const activeDate = selectedDate ?? raw.schedule?.zagrebDate ?? null;
+    const entries = activeDate
+      ? raw.weekEntries.filter((e) => e.menu_date === activeDate)
+      : raw.weekEntries;
+    const menuChanges = activeDate
+      ? raw.weekMenuChanges.filter((c) => c.menu_date === activeDate)
+      : raw.weekMenuChanges;
+    const mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>> =
+      raw.schedule && activeDate
+        ? Object.fromEntries(
+            PERIODS.map((p) => [p, canConfirmMealPeriod(raw.schedule!, activeDate, p)])
+          )
+        : {};
+
+    return {
+      loading: raw.loading,
+      needsMigration: raw.needsMigration,
+      serviceConfigured: raw.serviceConfigured,
+      schedule: raw.schedule,
+      selectedDate: activeDate,
+      weekDays: raw.weekDays,
+      lines: raw.lines,
+      entries,
+      menuChanges,
+      pultCatalog: raw.pultCatalog,
+      orderCatalog: raw.orderCatalog,
+      knownDishes: raw.knownDishes,
+      checkIn: raw.checkIn,
+      isRegistered: raw.isRegistered,
+      userRatings: raw.userRatings,
+      userVotes: raw.userVotes,
+      mealPermissions,
+    };
+  }, [raw, selectedDate]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
