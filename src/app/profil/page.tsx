@@ -110,8 +110,55 @@ export default function ProfilPage() {
   }, []);
 
   useEffect(() => {
-    if (authReady) loadProfile();
-  }, [authReady, loadProfile]);
+    if (!authReady) return;
+
+    // Handle OAuth identity_already_exists seamlessly by signing into the existing permanent account
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search);
+    const errCode =
+      hashParams.get("error_code") || queryParams.get("auth_error");
+
+    if (errCode === "identity_already_exists") {
+      const pendingProvider = window.sessionStorage.getItem(
+        "kajzajest_pending_oauth"
+      ) as "google" | "discord" | null;
+      const alreadyRetried = window.sessionStorage.getItem(
+        "kajzajest_oauth_retried"
+      );
+
+      // Clean URL hash/query
+      window.history.replaceState({}, "", "/profil");
+
+      if (pendingProvider && !alreadyRetried) {
+        window.sessionStorage.setItem("kajzajest_oauth_retried", "1");
+        const supabase = createSupabaseBrowserClient();
+        toast(
+          "Račun već postoji — prijavljujem te na tvoj postojeći profil...",
+          "info"
+        );
+        supabase.auth.signInWithOAuth({
+          provider: pendingProvider,
+          options: { redirectTo: `${window.location.origin}/auth/callback` },
+        });
+        return;
+      }
+
+      window.sessionStorage.removeItem("kajzajest_pending_oauth");
+      window.sessionStorage.removeItem("kajzajest_oauth_retried");
+      toast(
+        "Taj Google/Discord račun već je povezan s postojećim profilom. Odjavi trenutni ili se prijavi direktno.",
+        "error"
+      );
+    } else if (errCode) {
+      window.history.replaceState({}, "", "/profil");
+      toast(`Greška kod prijave (${errCode}). Pokušaj ponovno.`, "error");
+    } else {
+      window.sessionStorage.removeItem("kajzajest_pending_oauth");
+      window.sessionStorage.removeItem("kajzajest_oauth_retried");
+    }
+
+    loadProfile();
+  }, [authReady, loadProfile, toast]);
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -145,33 +192,34 @@ export default function ProfilPage() {
     const supabase = createSupabaseBrowserClient();
     const redirectTo = `${window.location.origin}/auth/callback`;
 
-    // If user is currently logged in (anonymous OR permanent wanting a 2nd provider), use linkIdentity
-    if (user) {
+    window.sessionStorage.setItem("kajzajest_pending_oauth", provider);
+    window.sessionStorage.removeItem("kajzajest_oauth_retried");
+
+    const hasAnonymousProgress =
+      Boolean(user?.is_anonymous_auth) &&
+      ((profile?.points_total ?? 0) > 0 || (profile?.reports_total ?? 0) > 0);
+    const isLinkingSecondProvider = Boolean(user && !user.is_anonymous_auth);
+
+    // Use linkIdentity ONLY when upgrading an anonymous session that actually has saved progress,
+    // OR when a permanent user is adding a secondary OAuth provider (e.g. Discord on top of Google).
+    // For fresh anonymous guests with 0 points, signInWithOAuth works cleanly for BOTH new & returning users!
+    if (hasAnonymousProgress || isLinkingSecondProvider) {
       const { error } = await supabase.auth.linkIdentity({
         provider,
         options: { redirectTo },
       });
       if (!error) return;
-      // Fallback to normal signInWithOAuth if manual identity linking isn't enabled in Supabase Auth settings
-      const { error: signInErr } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo },
-      });
-      if (signInErr) {
-        toast(
-          `Prijava putem ${provider === "google" ? "Googlea" : "Discorda"} nije uključena u Supabase projektu.`,
-          "error"
-        );
-      }
-      return;
     }
 
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { error: signInErr } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo },
     });
-    if (error) {
-      toast(error.message, "error");
+    if (signInErr) {
+      toast(
+        `Prijava putem ${provider === "google" ? "Googlea" : "Discorda"} nije uspjela: ${signInErr.message}`,
+        "error"
+      );
     }
   }
 

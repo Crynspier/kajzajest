@@ -4,13 +4,20 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  const errorCode = searchParams.get("error_code");
   const next = searchParams.get("next") ?? "/profil";
+  const safeNext = next.startsWith("/") ? next : "/profil";
+
+  if (errorCode) {
+    return NextResponse.redirect(
+      `${origin}${safeNext}?auth_error=${encodeURIComponent(errorCode)}`
+    );
+  }
 
   if (code) {
     const supabase = await createSupabaseServerClient();
     await supabase.auth.exchangeCodeForSession(code);
   }
 
-  const safeNext = next.startsWith("/") ? next : "/profil";
   return NextResponse.redirect(`${origin}${safeNext}`);
 }
