@@ -7,9 +7,11 @@ import {
   GitCompareArrows,
   Mail,
   MapPin,
+  Shield,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
+import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 
 const GITHUB_REPO = "https://github.com/Crynspier/kajzajest";
@@ -147,9 +149,20 @@ export default function InfoPage() {
         </div>
       </section>
 
-      {/* Disclaimer */}
-      <footer className="px-1 pb-2 text-center text-[11px] leading-relaxed text-zinc-500">
-        Kajzajest je nezavisni studentski projekt i nije službeno povezan sa Studentskim centrom u Varaždinu (SCVZ). Podaci o gužvi i dostupnosti temelje se na prijavama studenata.
+      {/* Disclaimer & Privacy link */}
+      <footer className="space-y-2 px-1 pb-2 text-center text-[11px] leading-relaxed text-zinc-500">
+        <p>
+          Kajzajest je nezavisni studentski projekt i nije službeno povezan sa Studentskim centrom u Varaždinu (SCVZ). Podaci o gužvi i dostupnosti temelje se na prijavama studenata.
+        </p>
+        <p>
+          <Link
+            href="/privatnost"
+            className="inline-flex items-center gap-1 text-zinc-400 underline hover:text-white"
+          >
+            <Shield className="h-3 w-3" />
+            Politika privatnosti
+          </Link>
+        </p>
       </footer>
     </main>
   );
