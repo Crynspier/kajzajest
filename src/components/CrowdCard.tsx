@@ -64,19 +64,21 @@ interface CrowdCardProps {
 }
 
 export function CrowdCard({ lineCode, state }: CrowdCardProps) {
-  const { getGpsPosition, refreshLive, toast } = useApp();
+  const { live, getGpsPosition, refreshLive, toast } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedMode, setSelectedMode] = useState<Line2Mode>(
     state?.line_2_mode ?? "orders"
   );
 
+  const schedule = live.schedule;
+  const isMenzaClosed = Boolean(schedule && !schedule.isOpen);
   const isLine2 = lineCode === "line_2";
   const stage = (state?.current_stage ?? (isLine2 ? 0 : 1)) as QueueStage;
   const stageMeta = QUEUE_STAGES[stage];
   const tone = TONE_STYLES[stageMeta.tone];
   const line2Mode = state?.line_2_mode ?? "closed";
-  const isClosedLine2 = isLine2 && line2Mode === "closed";
+  const isClosedCard = isMenzaClosed || (isLine2 && line2Mode === "closed");
 
   async function submitReport(nextStage: QueueStage, modeOverride?: Line2Mode) {
     if (submitting) return;
@@ -116,9 +118,13 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                {isLine2 ? "Red 2 • Druga linija / Narudžbe" : "Red 1 • Glavna linija"}
+                {isLine2 ? "Red 2 • Druga linija" : "Red 1 • Glavna linija"}
               </span>
-              {state?.is_live ? (
+              {isMenzaClosed ? (
+                <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-zinc-500">
+                  ZATVORENO
+                </span>
+              ) : state?.is_live ? (
                 <span className="accent-pill inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium">
                   <Radio className="h-2.5 w-2.5" />
                   UŽIVO
@@ -130,13 +136,40 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
               )}
             </div>
 
-            {isClosedLine2 ? (
+            {isMenzaClosed ? (
               <div className="mt-2">
                 <p className="text-lg font-semibold tracking-tight text-zinc-300">
                   Trenutno zatvoreno
                 </p>
                 <p className="mt-0.5 text-xs text-zinc-500">
-                  Radi samo glavni red. Otvara se za narudžbe (pizza itd.) ili u najvećoj gužvi.
+                  {schedule?.nextWindow ? (
+                    <>
+                      Otvara se u{" "}
+                      <span className="font-mono-num text-zinc-300">
+                        {schedule.openTime}
+                      </span>{" "}
+                      • Radno vrijeme danas:{" "}
+                      <span className="font-mono-num">
+                        {schedule.openTime}–{schedule.closeTime}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Radno vrijeme:{" "}
+                      <span className="font-mono-num">
+                        pon–pet 08–22 • sub 09–22 • ned 10–22
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+            ) : isClosedCard ? (
+              <div className="mt-2">
+                <p className="text-lg font-semibold tracking-tight text-zinc-300">
+                  Trenutno zatvoreno
+                </p>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Radi samo glavni red. Druga linija otvara se za narudžbe ili u najvećoj gužvi.
                 </p>
               </div>
             ) : (
@@ -151,7 +184,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
             )}
           </div>
 
-          {!isClosedLine2 && (
+          {!isClosedCard && (
             <span
               className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-semibold ${tone.badge}`}
             >
@@ -161,7 +194,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
         </div>
 
         {/* Line 2 active mode badge */}
-        {isLine2 && !isClosedLine2 && (
+        {isLine2 && !isClosedCard && (
           <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-300">
             <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
             <span>{LINE_2_MODES[line2Mode].label}</span>
@@ -169,7 +202,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
         )}
 
         {/* 4-segment queue meter */}
-        {!isClosedLine2 && (
+        {!isClosedCard && (
           <div className="mt-3.5 grid grid-cols-4 gap-1.5" aria-label={`Razina gužve ${stage + 1} od 4`}>
             {[0, 1, 2, 3].map((idx) => (
               <div
@@ -182,39 +215,41 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
           </div>
         )}
 
-        {/* Metadata row */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" />
-              {formatRelativeMin(state?.last_report_at ?? null)}
-            </span>
-            <span className="tabular">
-              {CONFIDENCE_TEXT[state?.confidence_label ?? "estimate"]}
-              {state && state.recent_report_count > 0
-                ? ` • ${state.recent_report_count} ${
-                    state.recent_report_count === 1 ? "prijava" : "prijave"
-                  }`
-                : ""}
-            </span>
-          </div>
+        {/* Metadata row (hidden when entire menza is closed) */}
+        {!isMenzaClosed && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" />
+                {formatRelativeMin(state?.last_report_at ?? null)}
+              </span>
+              <span className="tabular">
+                {CONFIDENCE_TEXT[state?.confidence_label ?? "estimate"]}
+                {state && state.recent_report_count > 0
+                  ? ` • ${state.recent_report_count} ${
+                      state.recent_report_count === 1 ? "prijava" : "prijave"
+                    }`
+                  : ""}
+              </span>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.08]"
-          >
-            {isClosedLine2 ? "Otvorio se?" : "Prijavi stanje"}
-            {expanded ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.08]"
+            >
+              {isClosedCard ? "Otvorio se?" : "Prijavi stanje"}
+              {expanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        )}
 
         {/* 1-tap quick confirmation bar when live & open */}
-        {!isClosedLine2 && state?.is_live && !expanded && (
+        {!isClosedCard && state?.is_live && !expanded && (
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
             <span className="text-[11px] text-zinc-400">U menzi si?</span>
             <div className="flex items-center gap-1.5">
@@ -259,7 +294,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
       </div>
 
       {/* Expandable report drawer */}
-      {expanded && (
+      {expanded && !isMenzaClosed && (
         <div className="border-t border-white/[0.08] bg-[#0D0D10] p-4">
           {isLine2 && (
             <div className="mb-3">

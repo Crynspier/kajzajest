@@ -447,13 +447,16 @@ def sync_menus_to_supabase(
     return total_entries, total_changes
 
 
-def run_weekly_maintenance(sb: SupabaseRest) -> None:
+def run_crowd_learning_and_maintenance(sb: SupabaseRest, reset_weekly_if_monday: bool = False) -> None:
     """
-    1. Aggregates recent 30 days of crowd_reports into historical_crowd_profile.
-    2. Resets points_week = 0 on Mondays (Europe/Zagreb).
+    1. Daily learning: aggregates last 45 days of weighted crowd_reports per
+       (day_of_week, 15-min slot, line_code) into `historical_crowd_profile`
+       using Bayesian smoothing so each day of the week learns its own peak/quiet times
+       without being skewed by a single outlier.
+    2. Resets points_week = 0 on Mondays (Europe/Zagreb) when maintenance flag is set.
     """
     now = dt.datetime.now(ZAGREB_TZ)
-    since = (now - dt.timedelta(days=30)).isoformat()
+    since = (now - dt.timedelta(days=45)).isoformat()
 
     reports = sb.select(
         "crowd_reports",
@@ -463,6 +466,15 @@ def run_weekly_maintenance(sb: SupabaseRest) -> None:
             "limit": "5000",
         },
     )
+
+    existing_profiles = sb.select(
+        "historical_crowd_profile",
+        {"select": "day_of_week,slot_15m,line_code,avg_stage,sample_count"},
+    )
+    prior_map: dict[tuple[int, int, str], float] = {
+        (int(p["day_of_week"]), int(p["slot_15m"]), p["line_code"]): float(p["avg_stage"])
+        for p in existing_profiles
+    }
 
     buckets: dict[tuple[int, int, str], list[tuple[int, float]]] = {}
     for r in reports:
@@ -477,18 +489,24 @@ def run_weekly_maintenance(sb: SupabaseRest) -> None:
             (int(r["queue_stage"]), float(r["effective_weight"]))
         )
 
+    PRIOR_STRENGTH = 2.5
     profile_rows: list[dict[str, Any]] = []
     for (dow, slot, line_code), samples in buckets.items():
         total_w = sum(w for _, w in samples)
         if total_w <= 0:
             continue
-        avg_stage = round(sum(s * w for s, w in samples) / total_w, 2)
+        prior_stage = prior_map.get((dow, slot, line_code), 1.0 if line_code == "line_1" else 0.0)
+        weighted_sum = sum(s * w for s, w in samples)
+        smoothed_stage = round(
+            (prior_stage * PRIOR_STRENGTH + weighted_sum) / (PRIOR_STRENGTH + total_w),
+            2,
+        )
         profile_rows.append(
             {
                 "day_of_week": dow,
                 "slot_15m": slot,
                 "line_code": line_code,
-                "avg_stage": avg_stage,
+                "avg_stage": smoothed_stage,
                 "sample_count": len(samples),
                 "updated_at": now.isoformat(),
             }
@@ -500,10 +518,9 @@ def run_weekly_maintenance(sb: SupabaseRest) -> None:
             profile_rows,
             on_conflict="day_of_week,slot_15m,line_code",
         )
-        print(f"Updated {len(profile_rows)} historical crowd slots.")
+        print(f"Updated {len(profile_rows)} learned historical crowd slots.")
 
-    # Reset weekly leaderboard points on Mondays
-    if now.weekday() == 0:
+    if reset_weekly_if_monday and now.weekday() == 0:
         sb.patch("profiles", {"points_week": "gt.0"}, {"points_week": 0})
         print("Weekly leaderboard points reset for Monday.")
 
@@ -546,8 +563,8 @@ def main() -> int:
     else:
         print("No menu entries published on SCVZ page right now; Supabase keep-alive succeeded.")
 
-    if args.maintenance:
-        run_weekly_maintenance(sb)
+    # Always update learned crowd profile daily; reset weekly leaderboard only on Monday maintenance runs
+    run_crowd_learning_and_maintenance(sb, reset_weekly_if_monday=args.maintenance)
 
     return 0
 

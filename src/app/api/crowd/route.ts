@@ -11,7 +11,12 @@ import {
   MENZA_COORDS,
   POINTS,
 } from "@/lib/constants";
-import { getZagrebParts } from "@/lib/schedule";
+import {
+  DEFAULT_SCHEDULE_RULES,
+  getZagrebParts,
+  resolveScheduleStatus,
+  type ScheduleRuleRow,
+} from "@/lib/schedule";
 import { awardPointsWithCap, ensureUserProfile } from "@/lib/server/points";
 import {
   createSupabaseAdminClient,
@@ -92,6 +97,23 @@ export async function POST(request: Request) {
 
     const profile = await ensureUserProfile(admin, user);
     const now = new Date();
+
+    // Reject crowd reports when the menza is currently closed
+    const { data: scheduleRows } = await admin
+      .from("schedule_rules")
+      .select("day_type, override_date, open_time, close_time, windows, note, is_closed");
+    const schedule = resolveScheduleStatus(
+      (scheduleRows as ScheduleRuleRow[] | null) ?? DEFAULT_SCHEDULE_RULES,
+      now
+    );
+    if (!schedule.isOpen) {
+      return NextResponse.json(
+        {
+          error: `Menza je trenutno zatvorena (radno vrijeme danas: ${schedule.openTime}–${schedule.closeTime}).`,
+        },
+        { status: 403 }
+      );
+    }
 
     // Enforce per-line cooldown
     const cooldownSince = new Date(
