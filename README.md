@@ -1,5 +1,7 @@
 # Kajzajest
 
+**Aplikacija uživo:** [https://kajzajest.vercel.app](https://kajzajest.vercel.app)
+
 Real-time PWA aplikacija za praćenje gužvi, statusa linija/narudžbi i stvarne dnevne ponude u **Studentskom restoranu Varaždin** (Julija Merlića 9).
 
 ## Što aplikacija nudi
