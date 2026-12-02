@@ -13,4 +13,7 @@ Real-time PWA aplikacija za praćenje gužvi, statusa linija/narudžbi i stvarne
 
 ---
 
+## Licenca
+Projekt je objavljen pod **MIT licencom** ([LICENSE](./LICENSE)) — slobodno korištenje, izmjena i distribucija uz obavezno navođenje izvornog autora (**Leon Zjakić**).
+
 Nezavisni studentski projekt — nije službeno povezan sa Studentskim centrom u Varaždinu (SCVZ).
