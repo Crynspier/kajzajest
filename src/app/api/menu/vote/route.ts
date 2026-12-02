@@ -346,8 +346,8 @@ export async function POST(request: Request) {
       pointsAwarded,
       entry: updatedEntry,
       message:
-        distinctUsers.size === 1 && vote === "sold_out"
-          ? "Zabilježeno! Jelo se prekriži čim potvrdi još jedna osoba."
+        vote === "sold_out" && computed.availability_status !== "sold_out"
+          ? `Zabilježeno (${computed.sold_out_votes}/5)! Jelo se prekriži tek kad to potvrdi najmanje 5 različitih osoba.`
           : pointsAwarded > 0
             ? `Status ažuriran (+${pointsAwarded} bodova).`
             : "Status jela ažuriran!",

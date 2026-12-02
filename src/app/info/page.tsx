@@ -124,7 +124,7 @@ export default function InfoPage() {
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 accent-text" />
             <p>
               <span className="font-medium text-zinc-200">Zaštita od lažnih prijava:</span>{" "}
-              Gužva se računa težinskim medijanom, a jelo se označava kao nestalo tek kad to potvrde barem 2 različite osobe.
+              Gužva se računa težinskim medijanom, a jelo se označava kao nestalo tek kad to potvrdi najmanje 5 različitih osoba.
             </p>
           </div>
 

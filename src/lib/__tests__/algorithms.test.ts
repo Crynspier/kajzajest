@@ -88,43 +88,34 @@ describe("Crowd estimation & anti-troll weighted median", () => {
 describe("Dish availability quorum & confidence", () => {
   const now = new Date("2026-12-02T13:00:00Z");
 
-  it("prevents a single user from marking an official dish sold out", () => {
+  it("prevents fewer than 5 users from marking an official dish sold out", () => {
     const res = computeDishAvailability(
       "official",
       [
-        {
-          user_id: "u1",
-          vote: "sold_out",
-          effective_weight: 2.0,
-          created_at: "2026-12-02T12:58:00Z",
-        },
+        { user_id: "u1", vote: "sold_out", effective_weight: 1.5, created_at: "2026-12-02T12:55:00Z" },
+        { user_id: "u2", vote: "sold_out", effective_weight: 1.5, created_at: "2026-12-02T12:56:00Z" },
+        { user_id: "u3", vote: "sold_out", effective_weight: 1.5, created_at: "2026-12-02T12:57:00Z" },
       ],
       now
     );
     assert.notEqual(res.availability_status, "sold_out");
+    assert.equal(res.availability_status, "low");
   });
 
-  it("marks dish sold_out once >= 2 distinct users cross weight quorum", () => {
+  it("marks dish sold_out once >= 5 distinct users cross weight quorum", () => {
     const res = computeDishAvailability(
       "official",
       [
-        {
-          user_id: "u1",
-          vote: "sold_out",
-          effective_weight: 1.2,
-          created_at: "2026-12-02T12:55:00Z",
-        },
-        {
-          user_id: "u2",
-          vote: "sold_out",
-          effective_weight: 1.3,
-          created_at: "2026-12-02T12:58:00Z",
-        },
+        { user_id: "u1", vote: "sold_out", effective_weight: 1.0, created_at: "2026-12-02T12:54:00Z" },
+        { user_id: "u2", vote: "sold_out", effective_weight: 1.0, created_at: "2026-12-02T12:55:00Z" },
+        { user_id: "u3", vote: "sold_out", effective_weight: 1.0, created_at: "2026-12-02T12:56:00Z" },
+        { user_id: "u4", vote: "sold_out", effective_weight: 1.0, created_at: "2026-12-02T12:57:00Z" },
+        { user_id: "u5", vote: "sold_out", effective_weight: 1.0, created_at: "2026-12-02T12:58:00Z" },
       ],
       now
     );
     assert.equal(res.availability_status, "sold_out");
-    assert.ok(res.confidence_score >= 70);
+    assert.ok(res.confidence_score >= 75);
   });
 });
 
