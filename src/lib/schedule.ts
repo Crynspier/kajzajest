@@ -63,8 +63,8 @@ export const DEFAULT_SCHEDULE_RULES: ScheduleRuleRow[] = [
     day_type: "weekday",
     override_date: null,
     open_time: "08:00",
-    close_time: "21:00",
-    note: "Radni dan",
+    close_time: "22:00",
+    note: "Radni dan 08:00 – 22:00",
     is_closed: false,
     windows: [
       // Continuous meal periods (Doručak -> Ručak -> Večera)
@@ -88,7 +88,7 @@ export const DEFAULT_SCHEDULE_RULES: ScheduleRuleRow[] = [
         key: "dinner",
         label: "Večera",
         start: "18:00",
-        end: "21:00",
+        end: "22:00",
         is_orders: false,
         meal_period: "dinner",
       },

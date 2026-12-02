@@ -21,7 +21,7 @@ values
   (
     'weekday',
     '08:00',
-    '21:00',
+    '22:00',
     '[
       {"key": "breakfast", "label": "Doručak & narudžbe", "start": "08:00", "end": "10:30", "is_orders": true, "meal_period": "breakfast"},
       {"key": "lunch", "label": "Ručak", "start": "11:00", "end": "15:00", "is_orders": false, "meal_period": "lunch"},

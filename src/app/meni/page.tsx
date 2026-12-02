@@ -25,7 +25,7 @@ type MenuTab = Exclude<MealPeriod, "all_day">;
 const TABS: { key: MenuTab; label: string; hours: string }[] = [
   { key: "breakfast", label: "Doručak", hours: "08:00–11:00 • narudžbe do 10:30" },
   { key: "lunch", label: "Ručak", hours: "11:00–18:00 • narudžbe 15:00–17:30" },
-  { key: "dinner", label: "Večera", hours: "18:00–21:00 • narudžbe 20:00–21:00" },
+  { key: "dinner", label: "Večera", hours: "18:00–22:00 • narudžbe 20:00–21:00" },
   { key: "orders", label: "Narudžbe", hours: "08–10:30 • 15–17:30 • 20–21" },
 ];
 
