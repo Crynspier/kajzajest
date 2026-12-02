@@ -9,13 +9,31 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function normalizeHandle(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replaceAll("č", "c")
+    .replaceAll("ć", "c")
+    .replaceAll("ž", "z")
+    .replaceAll("š", "s")
+    .replaceAll("đ", "d")
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 24);
+}
+
 const UpdateProfileSchema = z.object({
   display_name: z.string().trim().max(32).nullable().optional(),
   handle: z
     .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9_]{3,24}$/, "Handle smije sadržavati samo slova, brojeve i _ (3–24 znaka).")
+    .transform(normalizeHandle)
+    .refine(
+      (v) => /^[a-z0-9_]{3,24}$/.test(v),
+      "Profilni link (@handle) mora imati najmanje 3 slova ili broja."
+    )
     .optional(),
   faculty: z.enum(["foi", "sjever", "other"]).nullable().optional(),
   is_anonymous: z.boolean().optional(),

@@ -182,6 +182,8 @@ export default function ProfilPage() {
         return;
       }
       setProfile(data.profile);
+      setHandle(data.profile.handle);
+      setDisplayName(data.profile.display_name ?? "");
       toast("Postavke profila spremljene!", "success");
     } finally {
       setSaving(false);
@@ -512,25 +514,29 @@ export default function ProfilPage() {
           {/* Nickname & Handle */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-xs text-zinc-400">Javni nadimak</span>
+              <span className="text-xs text-zinc-400">Javni nadimak (ime na ljestvici)</span>
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={32}
-                placeholder="Npr. Marko VŽ"
+                placeholder="Npr. Leon Zjakić ili Marko VŽ"
                 className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-[#3F8F5C] focus:outline-none"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-zinc-400">Profilni link (@handle)</span>
-              <input
-                type="text"
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                maxLength={24}
-                className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 font-mono text-sm text-white focus:border-[#3F8F5C] focus:outline-none"
-              />
+              <span className="text-xs text-zinc-400">Profilni link (/u/...)</span>
+              <div className="flex items-center rounded-xl border border-white/10 bg-[#09090B] px-3 py-2">
+                <span className="mr-1 font-mono text-xs text-zinc-500">/u/</span>
+                <input
+                  type="text"
+                  value={handle}
+                  onChange={(e) => setHandle(e.target.value)}
+                  maxLength={24}
+                  placeholder="leon_zjakic"
+                  className="w-full bg-transparent font-mono text-sm text-white focus:outline-none"
+                />
+              </div>
             </label>
           </div>
 
