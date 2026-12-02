@@ -112,7 +112,6 @@ export async function GET(request: Request) {
         .select(
           "id, slug, name, category, is_order_item, is_curated, historical_avg_rating, historical_rating_count"
         )
-        .in("category", ["dessert", "fruit", "bakery", "order_morning", "order_hot"])
         .eq("is_curated", true)
         .order("name", { ascending: true }),
       supabase.auth.getUser(),
@@ -168,6 +167,11 @@ export async function GET(request: Request) {
 
     const entryIds = (entriesRes.data ?? []).map((e) => e.id);
     const user = authRes.data?.user;
+    const isRegistered = Boolean(
+      user &&
+        !user.is_anonymous &&
+        ((user.identities ?? []).length > 0 || Boolean(user.email))
+    );
     if (user) {
       const [ciRes, ratingsRes, votesRes] = await Promise.all([
         db
@@ -214,6 +218,9 @@ export async function GET(request: Request) {
     const orderCatalog = allCatalog.filter((c) =>
       ["order_morning", "order_hot"].includes(c.category)
     );
+    const knownDishes = allCatalog.filter((c) =>
+      ["soup", "main", "side", "salad", "extra"].includes(c.category)
+    );
 
     const periods: MealPeriod[] = ["breakfast", "lunch", "dinner", "orders", "all_day"];
     const mealPermissions = Object.fromEntries(
@@ -234,7 +241,9 @@ export async function GET(request: Request) {
       menuChanges: selectedDateChanges,
       pultCatalog,
       orderCatalog,
+      knownDishes,
       checkIn,
+      isRegistered,
       userRatings,
       userVotes,
       mealPermissions,

@@ -90,7 +90,9 @@ export interface LiveDataState {
   menuChanges: MenuChangeItem[];
   pultCatalog: DishCatalogItem[];
   orderCatalog: DishCatalogItem[];
+  knownDishes: DishCatalogItem[];
   checkIn: { active: boolean; zone?: string; expires_at?: string };
+  isRegistered: boolean;
   userRatings: Record<string, number>;
   userVotes: Record<string, "available" | "low" | "sold_out">;
   mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>>;
@@ -150,7 +152,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     menuChanges: [],
     pultCatalog: [],
     orderCatalog: [],
+    knownDishes: [],
     checkIn: { active: false },
+    isRegistered: false,
     userRatings: {},
     userVotes: {},
     mealPermissions: {},
@@ -200,7 +204,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         menuChanges: data.menuChanges ?? [],
         pultCatalog: data.pultCatalog ?? [],
         orderCatalog: data.orderCatalog ?? [],
+        knownDishes: data.knownDishes ?? [],
         checkIn: data.checkIn ?? { active: false },
+        isRegistered: Boolean(data.isRegistered),
         userRatings: data.userRatings ?? {},
         userVotes: data.userVotes ?? {},
         mealPermissions: data.mealPermissions ?? {},

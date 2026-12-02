@@ -136,7 +136,23 @@ export async function POST(request: Request) {
     let targetEntryId = entry_id ?? null;
     let entrySource: "official" | "crowdsourced" | "permanent_order" = "crowdsourced";
 
+    const isRegistered = Boolean(
+      !user.is_anonymous &&
+        ((user.identities ?? []).length > 0 || Boolean(user.email))
+    );
+
     if (!targetEntryId) {
+      // Only registered users (Google, Discord or Email Magic Link) can add new items to today's menu.
+      // Unregistered anonymous guests can only confirm or reject already-listed items.
+      if (!isRegistered) {
+        return NextResponse.json(
+          {
+            error:
+              "Dodavanje novih jela dostupno je samo registriranim korisnicima (poveži Google, Discord ili Email na tabu Profil). Kao gost možeš potvrditi ili odbiti već prikazana jela.",
+          },
+          { status: 403 }
+        );
+      }
       // Check active meal window BEFORE creating a new entry
       let targetPeriodForCheck: MealPeriod = meal_period;
       if (dish_id) {
@@ -158,22 +174,36 @@ export async function POST(request: Request) {
 
       let resolvedDishId = dish_id ?? null;
       if (!resolvedDishId && custom_dish_name) {
-        const slug = `custom-${slugifyDishName(custom_dish_name)}`;
-        const { data: cat } = await admin
+        const cleanSlug = slugifyDishName(custom_dish_name);
+        const customSlug = `custom-${cleanSlug}`;
+
+        // First check if an official/curated or previously added dish already matches this normalized slug
+        const { data: existingCat } = await admin
           .from("dish_catalog")
-          .upsert(
-            {
-              slug,
-              name: custom_dish_name,
-              category: custom_category ?? "extra",
-              is_order_item: false,
-              is_curated: false,
-            },
-            { onConflict: "slug" }
-          )
           .select("id")
-          .single();
-        resolvedDishId = cat?.id ?? null;
+          .in("slug", [cleanSlug, customSlug])
+          .limit(1)
+          .maybeSingle();
+
+        if (existingCat) {
+          resolvedDishId = existingCat.id;
+        } else {
+          const { data: cat } = await admin
+            .from("dish_catalog")
+            .upsert(
+              {
+                slug: customSlug,
+                name: custom_dish_name,
+                category: custom_category ?? "extra",
+                is_order_item: false,
+                is_curated: false,
+              },
+              { onConflict: "slug" }
+            )
+            .select("id")
+            .single();
+          resolvedDishId = cat?.id ?? null;
+        }
       }
 
       if (!resolvedDishId) {

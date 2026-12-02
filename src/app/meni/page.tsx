@@ -10,11 +10,14 @@ import {
   Plus,
   Search,
   Sparkles,
+  UserPlus,
   Utensils,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { DishRow } from "@/components/DishRow";
+import { slugifyDishName } from "@/lib/algorithms";
 import { CATEGORY_LABELS, type MealPeriod } from "@/lib/constants";
 
 type MenuTab = Exclude<MealPeriod, "all_day">;
@@ -41,6 +44,9 @@ export default function MeniPage() {
   const [search, setSearch] = useState("");
   const [customOpen, setCustomOpen] = useState(false);
   const [customName, setCustomName] = useState("");
+  const [selectedKnownDishId, setSelectedKnownDishId] = useState<string | null>(
+    null
+  );
   const [customCategory, setCustomCategory] = useState<
     "dessert" | "fruit" | "bakery" | "main" | "side" | "extra"
   >("extra");
@@ -67,6 +73,7 @@ export default function MeniPage() {
   const pultPermission = live.mealPermissions.all_day;
   const canConfirmTab = tabPermission ? tabPermission.allowed : false;
   const canConfirmPult = pultPermission ? pultPermission.allowed : false;
+  const canAddNewItems = live.isRegistered;
 
   const tabEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -114,6 +121,17 @@ export default function MeniPage() {
       ),
     [live.menuChanges, activeTab]
   );
+
+  // Known SCVZ & curated dishes autocomplete (diacritic-insensitive)
+  const matchingKnownDishes = useMemo(() => {
+    const todayDishIds = new Set(live.entries.map((e) => e.dish_id));
+    const available = live.knownDishes.filter((d) => !todayDishIds.has(d.id));
+    const qSlug = slugifyDishName(customName);
+    if (!qSlug) return available.slice(0, 8);
+    return available
+      .filter((d) => slugifyDishName(d.name).includes(qSlug))
+      .slice(0, 8);
+  }, [live.knownDishes, live.entries, customName]);
 
   function togglePendingPult(dishId: string) {
     setPendingPultIds((prev) =>
@@ -204,11 +222,12 @@ export default function MeniPage() {
 
   async function submitCustomDish(e: React.FormEvent) {
     e.preventDefault();
-    if (!customName.trim() || busyId) return;
+    if ((!selectedKnownDishId && customName.trim().length < 2) || busyId) return;
     setBusyId("custom");
     try {
       const gps = await getGpsPosition();
       const targetPeriod: MealPeriod =
+        selectedKnownDishId ||
         customCategory === "extra" ||
         customCategory === "dessert" ||
         customCategory === "fruit" ||
@@ -219,16 +238,25 @@ export default function MeniPage() {
             ? activeTab
             : "all_day";
 
+      const payload = selectedKnownDishId
+        ? {
+            dish_id: selectedKnownDishId,
+            meal_period: targetPeriod,
+            vote: "available",
+            ...gps,
+          }
+        : {
+            custom_dish_name: customName.trim(),
+            custom_category: customCategory,
+            meal_period: targetPeriod,
+            vote: "available",
+            ...gps,
+          };
+
       const res = await fetch("/api/menu/vote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          custom_dish_name: customName.trim(),
-          custom_category: customCategory,
-          meal_period: targetPeriod,
-          vote: "available",
-          ...gps,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -241,6 +269,7 @@ export default function MeniPage() {
         "success"
       );
       setCustomName("");
+      setSelectedKnownDishId(null);
       setCustomOpen(false);
       await refreshLive();
     } catch (err) {
@@ -274,7 +303,7 @@ export default function MeniPage() {
           </p>
         </div>
 
-        {canConfirmPult && (
+        {canConfirmPult && canAddNewItems && (
           <button
             type="button"
             onClick={() => setCustomOpen((v) => !v)}
@@ -342,57 +371,131 @@ export default function MeniPage() {
         </section>
       )}
 
-      {/* Add off-menu / extra food drawer (available whenever menza is open) */}
-      {customOpen && canConfirmPult && (
+      {/* Guest notice: unregistered users can confirm/reject existing items, registered can also add new ones */}
+      {canConfirmPult && !canAddNewItems && (
+        <div className="surface-card flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+          <div className="flex items-start gap-2 text-zinc-400">
+            <UserPlus className="mt-0.5 h-4 w-4 shrink-0 accent-text" />
+            <span>
+              Kao gost možeš <strong className="text-zinc-200">potvrditi ili opovrgnuti</strong> prikazana jela. Za dodavanje novih jela i pulta poveži profil.
+            </span>
+          </div>
+          <Link
+            href="/profil"
+            className="accent-pill shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+          >
+            Poveži
+          </Link>
+        </div>
+      )}
+
+      {/* Add off-menu / extra food drawer with known SCVZ catalog autocomplete */}
+      {customOpen && canConfirmPult && canAddNewItems && (
         <form onSubmit={submitCustomDish} className="surface-card space-y-3 p-4">
           <div>
             <p className="text-xs font-semibold text-white">
-              Prijavi dodatnu hranu izvan službenog menija
+              Dodaj hranu izvan službenog menija
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              Kad ukupno 3 studenta potvrde da je na liniji, postaje potvrđeno uživo i prvi prijavitelj dobiva +15 bodova.
+              Odaberi iz popisa poznatih SCVZ jela ili upiši novo. Kad potvrde ukupno 3 studenta, postaje potvrđeno uživo (+15 bodova).
             </p>
           </div>
+
           <input
             type="text"
             value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            placeholder="Npr. Pohani sir, Palačinke, Štrudla, Salata s tunom..."
+            onChange={(e) => {
+              setCustomName(e.target.value);
+              setSelectedKnownDishId(null);
+            }}
+            placeholder="Pretraži poznata jela ili upiši naziv..."
             maxLength={64}
             className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
           />
-          <div className="flex flex-wrap gap-1.5">
-            {(["extra", "main", "side", "dessert", "fruit", "bakery"] as const).map(
-              (cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCustomCategory(cat)}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
-                    customCategory === cat
-                      ? "accent-pill"
-                      : "border-white/10 bg-[#151519] text-zinc-400"
-                  }`}
-                >
-                  {CATEGORY_LABELS[cat]}
-                </button>
-              )
-            )}
-          </div>
+
+          {/* Known catalog quick picks (grows automatically with every SCVZ scrape) */}
+          {matchingKnownDishes.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] text-zinc-500">
+                {customName.trim()
+                  ? "Podudaranja iz poznatog kataloga menze:"
+                  : "Poznata jela iz menze (1 klik za odabir):"}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {matchingKnownDishes.map((dish) => {
+                  const picked = selectedKnownDishId === dish.id;
+                  return (
+                    <button
+                      key={dish.id}
+                      type="button"
+                      onClick={() => {
+                        if (picked) {
+                          setSelectedKnownDishId(null);
+                        } else {
+                          setSelectedKnownDishId(dish.id);
+                          setCustomName(dish.name);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition ${
+                        picked
+                          ? "accent-pill font-medium"
+                          : "border-white/10 bg-[#141418] text-zinc-300 hover:border-white/25 hover:text-white"
+                      }`}
+                    >
+                      {picked && <Check className="h-3 w-3" />}
+                      {dish.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!selectedKnownDishId && customName.trim().length >= 2 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] text-zinc-500">Kategorija novog jela:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(["extra", "main", "side", "dessert", "fruit", "bakery"] as const).map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCustomCategory(cat)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                        customCategory === cat
+                          ? "accent-pill"
+                          : "border-white/10 bg-[#151519] text-zinc-400"
+                      }`}
+                    >
+                      {CATEGORY_LABELS[cat]}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setCustomOpen(false)}
+              onClick={() => {
+                setCustomOpen(false);
+                setSelectedKnownDishId(null);
+                setCustomName("");
+              }}
               className="rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:text-white"
             >
               Odustani
             </button>
             <button
               type="submit"
-              disabled={busyId === "custom" || customName.trim().length < 2}
+              disabled={
+                busyId === "custom" ||
+                (!selectedKnownDishId && customName.trim().length < 2)
+              }
               className="accent-btn rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50"
             >
-              Potvrdi prijavu (GPS)
+              {selectedKnownDishId ? "Prijavi odabrano (GPS)" : "Prijavi novo (GPS)"}
             </button>
           </div>
         </form>
@@ -495,7 +598,7 @@ export default function MeniPage() {
                   Potvrđeno danas po narudžbi
                 </h2>
               </div>
-              {canConfirmTab && (
+              {canConfirmTab && canAddNewItems && (
                 <button
                   type="button"
                   onClick={() => setOrderPickerOpen((v) => !v)}
@@ -507,7 +610,7 @@ export default function MeniPage() {
               )}
             </div>
 
-            {orderPickerOpen && canConfirmTab && (
+            {orderPickerOpen && canConfirmTab && canAddNewItems && (
               <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#0C0C0F] p-3">
                 <p className="text-xs text-zinc-400">
                   Uzeo si npr. omlet ili pizzu, ili nečega danas nema za naručiti? Odaberi stavku:
@@ -598,8 +701,9 @@ export default function MeniPage() {
               </div>
             ) : (
               <p className="text-xs text-zinc-500">
-                Nitko još nije javio narudžbu za ovaj dan. Kad naručiš npr. omlet ili pizzu, klikni{" "}
-                <span className="text-zinc-300">+ Javi narudžbu</span>.
+                {canAddNewItems
+                  ? "Nitko još nije javio narudžbu za ovaj dan. Kad naručiš npr. omlet ili pizzu, klikni + Javi narudžbu."
+                  : "Nitko još nije javio narudžbu za ovaj dan. Poveži profil ako želiš dodati stavku."}
               </p>
             )}
           </div>
@@ -687,16 +791,16 @@ export default function MeniPage() {
               </p>
               <p className="text-zinc-500">
                 SCVZ povremeno zakasni s objavom tjednog jelovnika (pon–ned).{" "}
-                {canConfirmPult
+                {canConfirmPult && canAddNewItems
                   ? "Ako si u menzi, dodaj što ima putem + Dodaj ekstra."
-                  : "Kad krene ovaj termin, studenti u menzi moći će prijaviti što se poslužuje."}
+                  : "Kad krene termin, registrirani korisnici u menzi mogu dodati što se poslužuje, a svi mogu potvrditi."}
               </p>
             </div>
           )}
         </section>
       )}
 
-      {/* Extra off-menu dishes reported by students */}
+      {/* Extra off-menu dishes reported by registered students */}
       {(extraOffMenuEntries.length > 0 || canConfirmPult) && (
         <section className="surface-card space-y-2.5 p-3.5">
           <div className="flex items-center justify-between gap-2">
@@ -706,7 +810,7 @@ export default function MeniPage() {
                 Dodatno izvan menija
               </h2>
             </div>
-            {canConfirmPult && (
+            {canConfirmPult && canAddNewItems && (
               <button
                 type="button"
                 onClick={() => setCustomOpen(true)}
@@ -732,7 +836,9 @@ export default function MeniPage() {
             </div>
           ) : (
             <p className="text-xs text-zinc-500">
-              Ima nešto na liniji čega nema na službenom meniju? Prijavi — kad potvrde ukupno 3 studenta, dobivaš +15 bodova.
+              {canAddNewItems
+                ? "Ima nešto na liniji čega nema na službenom meniju? Odaberi iz kataloga ili upiši — kad potvrde 3 studenta, dobivaš +15 bodova."
+                : "Još nema prijavljenih ekstra jela danas."}
             </p>
           )}
         </section>
@@ -742,17 +848,19 @@ export default function MeniPage() {
       <section id="pult" className="space-y-3 pt-1">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            Na pultu (kolači, voće, peciva)
+            Na pultu i kod blagajni (kolači, voće, peciva)
           </h2>
           <p className="text-xs text-zinc-500">
-            {canConfirmPult
-              ? "Označi što vidiš u vitrini, pa potvrdi dolje (nema slučajnog klika). Postaje potvrđeno kad jave 3 studenta."
-              : "Prikaz potvrđenih stavki za odabrani dan."}
+            {canConfirmPult && canAddNewItems
+              ? "Označi što vidiš u vitrini ili kod blagajni, pa potvrdi dolje (nema slučajnog klika). Postaje potvrđeno kad jave 3 studenta."
+              : canConfirmPult
+                ? "Tapni već prijavljenu stavku da potvrdiš ili opovrgneš. Za dodavanje novih stavki poveži profil."
+                : "Prikaz potvrđenih stavki za odabrani dan."}
           </p>
         </div>
 
-        {/* Sticky-style confirmation bar when user selected 1+ pult items */}
-        {canConfirmPult && pendingPultIds.length > 0 && (
+        {/* Confirmation bar when registered user selected 1+ pult items */}
+        {canConfirmPult && canAddNewItems && pendingPultIds.length > 0 && (
           <div className="accent-pill flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs">
             <span>
               Odabrano:{" "}
@@ -810,7 +918,7 @@ export default function MeniPage() {
                 </div>
               )}
 
-              {canConfirmPult && unreported.length > 0 && (
+              {canConfirmPult && canAddNewItems && unreported.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {unreported.map((dish) => {
                     const isSelected = pendingPultIds.includes(dish.id);
@@ -838,8 +946,8 @@ export default function MeniPage() {
                 </div>
               )}
 
-              {!canConfirmPult && activeEntries.length === 0 && (
-                <p className="text-xs text-zinc-500">Nije bilo prijava za ovaj dan.</p>
+              {(!canConfirmPult || !canAddNewItems) && activeEntries.length === 0 && (
+                <p className="text-xs text-zinc-500">Nema prijava za ovaj dan.</p>
               )}
             </div>
           );
