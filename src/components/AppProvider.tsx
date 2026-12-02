@@ -1,0 +1,380 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ComputedCrowdState } from "@/lib/algorithms";
+import type {
+  AvailabilityStatus,
+  DishCategory,
+  LineCode,
+  MealPeriod,
+} from "@/lib/constants";
+import type {
+  MealConfirmPermission,
+  ResolvedScheduleStatus,
+  WeekDaySlot,
+} from "@/lib/schedule";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  DEFAULT_THEME_PREFS,
+  loadThemePrefs,
+  saveAndApplyThemePrefs,
+  type ThemePreferences,
+} from "@/lib/themes";
+
+export interface DishCatalogItem {
+  id: string;
+  slug: string;
+  name: string;
+  category: DishCategory;
+  is_order_item: boolean;
+  historical_avg_rating: number;
+  historical_rating_count: number;
+}
+
+export interface DailyMenuEntry {
+  id: string;
+  menu_date: string;
+  meal_period: MealPeriod;
+  menu_group: string | null;
+  source: "official" | "crowdsourced" | "permanent_order";
+  availability_status: AvailabilityStatus;
+  confidence_score: number;
+  available_votes: number;
+  low_votes: number;
+  sold_out_votes: number;
+  today_rating_avg: number;
+  today_rating_count: number;
+  last_confirmed_at: string | null;
+  dish_id: string;
+  dish: DishCatalogItem | null;
+}
+
+export interface MenuChangeItem {
+  id: string;
+  menu_date: string;
+  meal_period: MealPeriod;
+  change_type: "added" | "removed";
+  dish_name: string;
+  detected_at: string;
+}
+
+export interface WeekDayInfo extends WeekDaySlot {
+  hasOfficialMenu: boolean;
+  changeCount: number;
+}
+
+export interface LineStatePayload extends ComputedCrowdState {
+  line_code: LineCode;
+}
+
+export interface LiveDataState {
+  loading: boolean;
+  needsMigration: boolean;
+  serviceConfigured: boolean;
+  schedule: ResolvedScheduleStatus | null;
+  selectedDate: string | null;
+  weekDays: WeekDayInfo[];
+  lines: {
+    line_1: LineStatePayload | null;
+    line_2: LineStatePayload | null;
+  };
+  entries: DailyMenuEntry[];
+  menuChanges: MenuChangeItem[];
+  pultCatalog: DishCatalogItem[];
+  orderCatalog: DishCatalogItem[];
+  checkIn: { active: boolean; zone?: string; expires_at?: string };
+  userRatings: Record<string, number>;
+  mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>>;
+}
+
+export interface GpsResult {
+  lat?: number;
+  lng?: number;
+  accuracy?: number;
+  devSimulate?: boolean;
+}
+
+interface ToastItem {
+  id: number;
+  message: string;
+  tone: "info" | "success" | "error";
+}
+
+interface AppContextValue {
+  live: LiveDataState;
+  refreshLive: (dateOverride?: string | null) => Promise<void>;
+  selectMenuDate: (date: string) => Promise<void>;
+  getGpsPosition: () => Promise<GpsResult>;
+  devSimulateGps: boolean;
+  setDevSimulateGps: (v: boolean) => void;
+  canDevSimulate: boolean;
+  toast: (message: string, tone?: "info" | "success" | "error") => void;
+  authReady: boolean;
+  themePrefs: ThemePreferences;
+  updateThemePrefs: (prefs: ThemePreferences) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const canDevSimulate =
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_DEV_BYPASS_GPS === "true";
+
+  const [devSimulateGps, setDevSimulateGps] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [themePrefs, setThemePrefs] = useState<ThemePreferences>(DEFAULT_THEME_PREFS);
+  const selectedDateRef = useRef<string | null>(null);
+  const toastCounter = useRef(0);
+
+  const [live, setLive] = useState<LiveDataState>({
+    loading: true,
+    needsMigration: false,
+    serviceConfigured: true,
+    schedule: null,
+    selectedDate: null,
+    weekDays: [],
+    lines: { line_1: null, line_2: null },
+    entries: [],
+    menuChanges: [],
+    pultCatalog: [],
+    orderCatalog: [],
+    checkIn: { active: false },
+    userRatings: {},
+    mealPermissions: {},
+  });
+
+  // Load & apply saved theme preferences immediately on mount
+  useEffect(() => {
+    const saved = loadThemePrefs();
+    setThemePrefs(saved);
+    saveAndApplyThemePrefs(saved);
+  }, []);
+
+  const updateThemePrefs = useCallback((next: ThemePreferences) => {
+    setThemePrefs(next);
+    saveAndApplyThemePrefs(next);
+  }, []);
+
+  const toast = useCallback(
+    (message: string, tone: "info" | "success" | "error" = "info") => {
+      const id = ++toastCounter.current;
+      setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
+
+  const refreshLive = useCallback(async (dateOverride?: string | null) => {
+    try {
+      const targetDate =
+        dateOverride !== undefined ? dateOverride : selectedDateRef.current;
+      const query = targetDate ? `?date=${encodeURIComponent(targetDate)}` : "";
+      const res = await fetch(`/api/live${query}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      selectedDateRef.current = data.selectedDate ?? null;
+      setLive({
+        loading: false,
+        needsMigration: Boolean(data.needsMigration),
+        serviceConfigured: data.serviceConfigured !== false,
+        schedule: data.schedule ?? null,
+        selectedDate: data.selectedDate ?? null,
+        weekDays: data.weekDays ?? [],
+        lines: data.lines ?? { line_1: null, line_2: null },
+        entries: data.entries ?? [],
+        menuChanges: data.menuChanges ?? [],
+        pultCatalog: data.pultCatalog ?? [],
+        orderCatalog: data.orderCatalog ?? [],
+        checkIn: data.checkIn ?? { active: false },
+        userRatings: data.userRatings ?? {},
+        mealPermissions: data.mealPermissions ?? {},
+      });
+    } catch {
+      setLive((prev) => ({ ...prev, loading: false }));
+    }
+  }, []);
+
+  const selectMenuDate = useCallback(
+    async (date: string) => {
+      selectedDateRef.current = date;
+      await refreshLive(date);
+    },
+    [refreshLive]
+  );
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createSupabaseBrowserClient();
+
+    (async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) {
+          await supabase.auth.signInAnonymously();
+        }
+      } catch {
+        // Read-only fallback if anonymous auth is disabled
+      } finally {
+        if (active) {
+          setAuthReady(true);
+          refreshLive();
+        }
+      }
+    })();
+
+    const channel = supabase
+      .channel("kajzajest-live-updates")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "live_line_state" },
+        () => {
+          refreshLive();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "daily_menu_entries" },
+        () => {
+          refreshLive();
+        }
+      )
+      .subscribe();
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshLive();
+      }
+    }, 45_000);
+
+    const onFocus = () => {
+      if (document.visibilityState === "visible") {
+        refreshLive();
+      }
+    };
+    document.addEventListener("visibilitychange", onFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [refreshLive]);
+
+  const getGpsPosition = useCallback(async (): Promise<GpsResult> => {
+    if (canDevSimulate && devSimulateGps) {
+      return { devSimulate: true };
+    }
+
+    if (!("geolocation" in navigator)) {
+      throw new Error("Ovaj preglednik ne podržava GPS lokaciju.");
+    }
+
+    return new Promise<GpsResult>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          resolve({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          });
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            reject(
+              new Error(
+                "Dozvola za lokaciju je odbijena. Bez GPS-a moguć je samo pregled stanja."
+              )
+            );
+          } else if (err.code === err.TIMEOUT) {
+            reject(new Error("Isteklo vrijeme za GPS lokaciju. Pokušaj ponovno."));
+          } else {
+            reject(new Error("Trenutno nije moguće očitati GPS lokaciju."));
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10_000,
+          maximumAge: 30_000,
+        }
+      );
+    });
+  }, [canDevSimulate, devSimulateGps]);
+
+  const value = useMemo(
+    () => ({
+      live,
+      refreshLive,
+      selectMenuDate,
+      getGpsPosition,
+      devSimulateGps,
+      setDevSimulateGps,
+      canDevSimulate,
+      toast,
+      authReady,
+      themePrefs,
+      updateThemePrefs,
+    }),
+    [
+      live,
+      refreshLive,
+      selectMenuDate,
+      getGpsPosition,
+      devSimulateGps,
+      canDevSimulate,
+      toast,
+      authReady,
+      themePrefs,
+      updateThemePrefs,
+    ]
+  );
+
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`pointer-events-auto rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-lg backdrop-blur-md transition-all ${
+              t.tone === "error"
+                ? "border-red-500/30 bg-[#1a1112]/95 text-red-200"
+                : t.tone === "success"
+                  ? "accent-pill bg-[#111518]/95"
+                  : "border-white/12 bg-[#141418]/95 text-zinc-100"
+            }`}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
+  return ctx;
+}

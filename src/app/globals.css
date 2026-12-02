@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #09090b;
+  --surface: #111114;
+  --surface-raised: #18181c;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --fg: #fafafa;
+  --fg-muted: #a1a1aa;
+  --fg-subtle: #71717a;
+  --brand: #2f7d52;
+  --brand-fg: #6ee7a8;
+  --brand-soft: rgba(47, 125, 82, 0.16);
+  --brand-border: rgba(47, 125, 82, 0.4);
+  --brand-solid-fg: #ffffff;
+}
+
+html {
+  color-scheme: dark;
+  background-color: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  transition: background-color 180ms ease;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.surface-raised {
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.accent-pill {
+  background-color: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  color: var(--brand-fg);
+}
+
+.accent-btn {
+  background-color: var(--brand);
+  color: var(--brand-solid-fg);
+}
+
+.accent-btn:hover {
+  filter: brightness(0.92);
+}
+
+.accent-text {
+  color: var(--brand-fg);
+}
+
+.accent-bg {
+  background-color: var(--brand);
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #27272a transparent;
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Kajzajest",
+  "short_name": "Kajzajest",
+  "description": "Gužva uživo, status linija i stvarni dnevni meni Studentskog restorana Varaždin.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "lang": "hr",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

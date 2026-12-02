@@ -1,0 +1,42 @@
+name: Sync SCVZ Menu & Weekly Maintenance
+
+on:
+  schedule:
+    # Twice daily (06:30 UTC ~ 07:30/08:30 Zagreb, 09:15 UTC ~ 10:15/11:15 Zagreb) — 7 days/week
+    # Also keeps Supabase Free Tier active so it never pauses after 7 days.
+    - cron: "30 6 * * *"
+    - cron: "15 9 * * *"
+    # Weekly maintenance on Monday 03:00 UTC (historical crowd calibration + weekly points reset)
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      run_maintenance:
+        description: "Run historical crowd aggregation & weekly maintenance"
+        required: false
+        default: "false"
+
+jobs:
+  scrape-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install scraper dependencies
+        run: pip install -r scraper/requirements.txt
+
+      - name: Run SCVZ menu scraper
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 3 * * 1" ] || [ "${{ github.event.inputs.run_maintenance }}" = "true" ]; then
+            python scraper/scrape_scvz.py --maintenance
+          else
+            python scraper/scrape_scvz.py
+          fi

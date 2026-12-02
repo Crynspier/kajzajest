@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { getUserLevel } from "@/lib/algorithms";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  try {
+    const url = new URL(request.url);
+    const period = url.searchParams.get("period") === "all" ? "all" : "week";
+    const faculty = url.searchParams.get("faculty") ?? "all";
+
+    const supabase = await createSupabaseServerClient();
+    const admin = createSupabaseAdminClient();
+    const db = admin ?? supabase;
+
+    let query = db
+      .from("public_profiles")
+      .select(
+        "id, handle, public_name, public_avatar_url, public_avatar_source, public_faculty, is_anonymous, points_total, points_week, reports_total, reports_accurate, accuracy_pct, streak_days"
+      )
+      .gt("reports_total", 0)
+      .order(period === "week" ? "points_week" : "points_total", {
+        ascending: false,
+      })
+      .order("points_total", { ascending: false })
+      .limit(50);
+
+    if (["foi", "sjever", "other"].includes(faculty)) {
+      query = query.eq("public_faculty", faculty);
+    }
+
+    const [{ data: rows, error }, { data: facultyRows }] = await Promise.all([
+      query,
+      db
+        .from("public_profiles")
+        .select("public_faculty, points_week, points_total")
+        .not("public_faculty", "is", null),
+    ]);
+
+    if (error) {
+      return NextResponse.json({ entries: [], facultySummary: { foi: 0, sjever: 0, other: 0 } });
+    }
+
+    const facultySummary = { foi: 0, sjever: 0, other: 0 };
+    for (const r of facultyRows ?? []) {
+      const key = r.public_faculty as "foi" | "sjever" | "other";
+      if (key in facultySummary) {
+        facultySummary[key] += period === "week" ? r.points_week : r.points_total;
+      }
+    }
+
+    const entries = (rows ?? []).map((row, idx) => ({
+      ...row,
+      rank: idx + 1,
+      level: getUserLevel(row.points_total),
+    }));
+
+    return NextResponse.json({ period, faculty, entries, facultySummary });
+  } catch (err) {
+    console.error("GET /api/leaderboard failed:", err);
+    return NextResponse.json(
+      { error: "Nije moguće učitati ljestvicu." },
+      { status: 500 }
+    );
+  }
+}

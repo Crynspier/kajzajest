@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  classifyGpsZone,
+  computeDishAvailability,
+  computeLiveCrowdState,
+  evaluateTrustUpdate,
+  haversineMeters,
+  slugifyDishName,
+} from "../algorithms";
+import { MENZA_COORDS } from "../constants";
+import {
+  canConfirmMealPeriod,
+  DEFAULT_SCHEDULE_RULES,
+  getCurrentWeekDays,
+  resolveScheduleStatus,
+} from "../schedule";
+
+describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
+  it("grants full weight inside menza radius (<= 140m)", () => {
+    const res = classifyGpsZone(MENZA_COORDS.lat, MENZA_COORDS.lng, 18);
+    assert.equal(res.allowed, true);
+    if (res.allowed) {
+      assert.equal(res.zone, "menza");
+      assert.equal(res.weightMultiplier, 1.0);
+    }
+  });
+
+  it("grants soft weight (0.5x) inside studentski dom ring (140m..380m)", () => {
+    // ~240m north of menza
+    const res = classifyGpsZone(MENZA_COORDS.lat + 0.0022, MENZA_COORDS.lng, 25);
+    assert.equal(res.allowed, true);
+    if (res.allowed) {
+      assert.equal(res.zone, "dom");
+      assert.equal(res.weightMultiplier, 0.5);
+    }
+  });
+
+  it("strictly blocks users outside campus (> 380m)", () => {
+    // FOI center Varaždin (~900m away)
+    const res = classifyGpsZone(46.3077, 16.3381, 20);
+    assert.equal(res.allowed, false);
+    if (!res.allowed) {
+      assert.equal(res.reason, "outside_campus");
+    }
+  });
+
+  it("blocks overly inaccurate GPS readings (> 250m accuracy)", () => {
+    const res = classifyGpsZone(MENZA_COORDS.lat, MENZA_COORDS.lng, 450);
+    assert.equal(res.allowed, false);
+    if (!res.allowed) {
+      assert.equal(res.reason, "accuracy_too_low");
+    }
+  });
+
+  it("computes accurate Haversine distance", () => {
+    const d = haversineMeters(46.3091, 16.34792, 46.3091, 16.34792);
+    assert.equal(d, 0);
+  });
+});
+
+describe("Crowd estimation & anti-troll weighted median", () => {
+  const now = new Date("2026-12-02T12:30:00Z");
+
+  it("resists a single troll outlier using weighted median", () => {
+    const reports = [
+      { queue_stage: 2, effective_weight: 1.2, created_at: "2026-12-02T12:25:00Z" },
+      { queue_stage: 2, effective_weight: 1.0, created_at: "2026-12-02T12:27:00Z" },
+      { queue_stage: 0, effective_weight: 0.4, created_at: "2026-12-02T12:29:00Z" }, // troll
+    ];
+    const state = computeLiveCrowdState(reports, now, 1, false);
+    assert.equal(state.is_live, true);
+    assert.equal(state.current_stage, 2);
+    assert.equal(state.confidence_label, "high");
+  });
+
+  it("falls back to historical estimate when reports are older than 45 min", () => {
+    const stale = [
+      { queue_stage: 3, effective_weight: 1.5, created_at: "2026-12-02T11:30:00Z" },
+    ];
+    const state = computeLiveCrowdState(stale, now, 1.8, false);
+    assert.equal(state.is_live, false);
+    assert.equal(state.confidence_label, "estimate");
+    assert.equal(state.current_stage, 2);
+  });
+});
+
+describe("Dish availability quorum & confidence", () => {
+  const now = new Date("2026-12-02T13:00:00Z");
+
+  it("prevents a single user from marking an official dish sold out", () => {
+    const res = computeDishAvailability(
+      "official",
+      [
+        {
+          user_id: "u1",
+          vote: "sold_out",
+          effective_weight: 2.0,
+          created_at: "2026-12-02T12:58:00Z",
+        },
+      ],
+      now
+    );
+    assert.notEqual(res.availability_status, "sold_out");
+  });
+
+  it("marks dish sold_out once >= 2 distinct users cross weight quorum", () => {
+    const res = computeDishAvailability(
+      "official",
+      [
+        {
+          user_id: "u1",
+          vote: "sold_out",
+          effective_weight: 1.2,
+          created_at: "2026-12-02T12:55:00Z",
+        },
+        {
+          user_id: "u2",
+          vote: "sold_out",
+          effective_weight: 1.3,
+          created_at: "2026-12-02T12:58:00Z",
+        },
+      ],
+      now
+    );
+    assert.equal(res.availability_status, "sold_out");
+    assert.ok(res.confidence_score >= 70);
+  });
+});
+
+describe("Silent trust updates & Croatian slugification", () => {
+  it("rewards matching reports and silently lowers troll weight", () => {
+    const good = evaluateTrustUpdate(2, 2, 1.0);
+    assert.equal(good.matched, true);
+    assert.equal(good.nextTrust, 1.04);
+
+    const troll = evaluateTrustUpdate(0, 3, 1.0);
+    assert.equal(troll.matched, false);
+    assert.equal(troll.nextTrust, 0.85);
+  });
+
+  it("normalizes Croatian diacritics cleanly", () => {
+    assert.equal(slugifyDishName("Bečki odrezak + Đuveč i Čokoladni kolač"), "becki-odrezak-duvec-i-cokoladni-kolac");
+  });
+});
+
+describe("Zagreb schedule resolution & active-window confirmation lock", () => {
+  it("keeps Lunch active 11:00-18:00 with Orders overlay active 15:00-17:30", () => {
+    // 2026-12-02 is Wednesday; 15:30 Zagreb = 14:30 UTC (CET = UTC+1)
+    const status = resolveScheduleStatus(
+      DEFAULT_SCHEDULE_RULES,
+      new Date("2026-12-02T14:30:00Z")
+    );
+    assert.equal(status.isOpen, true);
+    assert.equal(status.activeWindow?.meal_period, "lunch");
+    assert.equal(status.orders.active, true);
+    assert.equal(status.orders.current?.end, "17:30");
+    assert.equal(status.defaultMealTab, "lunch");
+
+    // At 15:30: BOTH lunch and orders (and pult) are allowed; breakfast is past; dinner is future
+    assert.equal(canConfirmMealPeriod(status, "2026-12-02", "lunch").allowed, true);
+    assert.equal(canConfirmMealPeriod(status, "2026-12-02", "orders").allowed, true);
+    assert.equal(canConfirmMealPeriod(status, "2026-12-02", "all_day").allowed, true);
+    assert.equal(canConfirmMealPeriod(status, "2026-12-02", "breakfast").state, "past_window");
+    assert.equal(canConfirmMealPeriod(status, "2026-12-02", "dinner").state, "future_window");
+    assert.equal(canConfirmMealPeriod(status, "2026-12-04", "lunch").state, "future_day");
+
+    // At 12:30 Zagreb (11:30 UTC): lunch is active, orders NOT active yet (next at 15:00)
+    const noon = resolveScheduleStatus(
+      DEFAULT_SCHEDULE_RULES,
+      new Date("2026-12-02T11:30:00Z")
+    );
+    assert.equal(noon.activeWindow?.meal_period, "lunch");
+    assert.equal(noon.orders.active, false);
+    assert.equal(noon.orders.next?.start, "15:00");
+    assert.equal(canConfirmMealPeriod(noon, "2026-12-02", "lunch").allowed, true);
+    assert.equal(canConfirmMealPeriod(noon, "2026-12-02", "orders").state, "future_window");
+  });
+
+  it("returns Mon-Sun 7-day week containing Zagreb date", () => {
+    const days = getCurrentWeekDays("2026-12-02"); // Wednesday
+    assert.equal(days.length, 7);
+    assert.equal(days[0].date, "2026-11-30"); // Monday
+    assert.equal(days[0].shortLabel, "Pon");
+    assert.equal(days[2].isToday, true);
+    assert.equal(days[6].date, "2026-12-06"); // Sunday
+  });
+});
