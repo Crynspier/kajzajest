@@ -520,12 +520,18 @@ export default function HomePage() {
               <h2 className="font-display text-base font-bold text-[var(--fg)]">
                 Na pultu danas
               </h2>
-              <Link
-                href="/meni#pult"
-                className="font-mono-num text-[11px] text-[var(--brand-fg)] hover:underline"
-              >
-                + Dodaj stavku
-              </Link>
+              {isOpen ? (
+                <Link
+                  href="/meni#pult"
+                  className="font-mono-num text-[11px] text-[var(--brand-fg)] hover:underline"
+                >
+                  + Dodaj stavku
+                </Link>
+              ) : (
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  od {schedule?.openTime ?? "08:00"}
+                </span>
+              )}
             </div>
 
             {pultEntries.length > 0 ? (

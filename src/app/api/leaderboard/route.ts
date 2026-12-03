@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       .select(
         "id, handle, public_name, public_avatar_url, public_avatar_source, public_faculty, is_anonymous, points_total, points_week, reports_total, reports_accurate, accuracy_pct, streak_days"
       )
-      .gt("reports_total", 0)
+      .gt(period === "week" ? "points_week" : "reports_total", 0)
       .order(period === "week" ? "points_week" : "points_total", {
         ascending: false,
       })
@@ -57,11 +57,21 @@ export async function GET(request: Request) {
       }
     }
 
-    const entries = (rows ?? []).map((row, idx) => ({
-      ...row,
-      rank: idx + 1,
-      level: getUserLevel(row.points_total),
-    }));
+    const entries = (rows ?? []).map((row, idx) => {
+      const anonPrefix = String(row.id ?? "").replace(/-/g, "").slice(0, 8).toLowerCase();
+      const maskedHandle = row.is_anonymous ? `anon-${anonPrefix}` : row.handle;
+      const maskedName = row.is_anonymous
+        ? `Anonimni student #${anonPrefix.slice(0, 4).toUpperCase()}`
+        : row.public_name;
+
+      return {
+        ...row,
+        handle: maskedHandle,
+        public_name: maskedName,
+        rank: idx + 1,
+        level: getUserLevel(row.points_total),
+      };
+    });
 
     return NextResponse.json(
       { period, faculty, entries, facultySummary },

@@ -195,9 +195,13 @@ export function DishRow({
               <IconStar filled className="h-3 w-3" />
               {userRating}
             </span>
-          ) : (
+          ) : allowRating ? (
             <span className="text-[var(--fg-subtle)] group-hover:text-[var(--fg-muted)]">
               Ocijeni ›
+            </span>
+          ) : (
+            <span className="text-[var(--fg-subtle)] group-hover:text-[var(--fg-muted)]">
+              Detalji ›
             </span>
           )}
         </div>

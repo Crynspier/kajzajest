@@ -537,7 +537,7 @@ export default function MeniPage() {
                   ? "Jela po narudžbi"
                   : `Službeni jelovnik · ${activeTabMeta.label}`}
               </h2>
-              {activeTab === "orders" && canConfirmTab && canAddNewItems && (
+              {activeTab === "orders" && canConfirmTab && (
                 <button
                   type="button"
                   onClick={() => setOrderSheetOpen(true)}
@@ -881,56 +881,70 @@ export default function MeniPage() {
         title="Prijavi jelo po narudžbi"
         subtitle="Odaberi jelo i njegovo trenutno stanje."
       >
-        <div className="space-y-4">
-          <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
-            {live.orderCatalog.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setSelectedOrderDishId(d.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs transition ${
-                  selectedOrderDishId === d.id
-                    ? "accent-pill"
-                    : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
-                }`}
-              >
-                {d.name}
-              </button>
-            ))}
+        {!canAddNewItems ? (
+          <div className="space-y-3 text-sm text-[var(--fg-muted)]">
+            <p>
+              Za prijavu novih jela po narudžbi poveži profil (Google, Discord ili email). Već prikazana jela možeš potvrditi direktno klikom na njih.
+            </p>
+            <Link
+              href="/profil"
+              className="accent-btn inline-flex w-full justify-center rounded-xl py-2.5 text-sm font-bold"
+            >
+              Poveži profil
+            </Link>
           </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
+              {live.orderCatalog.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setSelectedOrderDishId(d.id)}
+                  className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                    selectedOrderDishId === d.id
+                      ? "accent-pill"
+                      : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]"
+                  }`}
+                >
+                  {d.name}
+                </button>
+              ))}
+            </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { key: "available", label: "Ima" },
-                { key: "low", label: "Pri kraju" },
-                { key: "sold_out", label: "Nestalo" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setSelectedOrderVote(opt.key)}
-                className={`rounded-xl border py-2 text-xs font-medium ${
-                  selectedOrderVote === opt.key
-                    ? "accent-pill"
-                    : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { key: "available", label: "Ima" },
+                  { key: "low", label: "Pri kraju" },
+                  { key: "sold_out", label: "Nestalo" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setSelectedOrderVote(opt.key)}
+                  className={`rounded-xl border py-2 text-xs font-medium ${
+                    selectedOrderVote === opt.key
+                      ? "accent-pill"
+                      : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={!selectedOrderDishId || Boolean(busyId)}
+              onClick={() => reportOrderItem(selectedOrderDishId, selectedOrderVote)}
+              className="accent-btn w-full rounded-xl py-2.5 text-sm font-bold disabled:opacity-50"
+            >
+              Spremi prijavu
+            </button>
           </div>
-
-          <button
-            type="button"
-            disabled={!selectedOrderDishId || Boolean(busyId)}
-            onClick={() => reportOrderItem(selectedOrderDishId, selectedOrderVote)}
-            className="accent-btn w-full rounded-xl py-2.5 text-sm font-bold disabled:opacity-50"
-          >
-            Spremi prijavu
-          </button>
-        </div>
+        )}
       </BottomSheet>
     </main>
   );

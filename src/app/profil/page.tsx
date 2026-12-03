@@ -297,9 +297,18 @@ export default function ProfilPage() {
       : avatarSource === "discord"
         ? profile?.discord_avatar_url
         : null;
+  const anonPrefix = (profile?.id ?? "00000000")
+    .replace(/-/g, "")
+    .slice(0, 8)
+    .toLowerCase();
   const previewName = isAnonymous
-    ? `Anonimni student #${(profile?.handle ?? "0000").slice(-4).toUpperCase()}`
+    ? `Anonimni student #${anonPrefix.slice(0, 4).toUpperCase()}`
     : displayName.trim() || handle || "Student";
+  const publicProfileHref = profile
+    ? profile.is_anonymous
+      ? `/u/anon-${anonPrefix}`
+      : `/u/${profile.handle}`
+    : null;
 
   if (loading) {
     return (
@@ -334,9 +343,9 @@ export default function ProfilPage() {
               Admin
             </Link>
           )}
-          {profile && (
+          {publicProfileHref && (
             <Link
-              href={`/u/${profile.handle}`}
+              href={publicProfileHref}
               className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] px-3 py-1 font-mono-num text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
             >
               <span>Javni prikaz</span>
@@ -413,19 +422,24 @@ export default function ProfilPage() {
           {/* Account linking with real Google & Discord marks */}
           <section className="hairline-section space-y-3">
             <h2 className="font-display text-base font-bold text-[var(--fg)]">
-              Sačuvaj bodove i račun
+              {user && !user.is_anonymous_auth
+                ? "Povezani računi"
+                : "Sačuvaj bodove i račun"}
             </h2>
             <p className="text-xs leading-relaxed text-[var(--fg-muted)]">
-              Poveži Google, Discord ili email da bodovi ostanu na svim uređajima i otključaš dodavanje novih jela i pulta.
+              {user && !user.is_anonymous_auth
+                ? "Možeš povezati i drugi servis pa u postavkama birati profilnu sliku."
+                : "Poveži Google, Discord ili email da bodovi ostanu na svim uređajima i otključaš dodavanje novih jela i pulta."}
             </p>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={providers.has("google")}
                 onClick={() => connectOAuth("google")}
                 className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                   providers.has("google")
-                    ? "accent-pill"
+                    ? "accent-pill cursor-default opacity-90"
                     : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--brand-border)]"
                 }`}
               >
@@ -439,10 +453,11 @@ export default function ProfilPage() {
 
               <button
                 type="button"
+                disabled={providers.has("discord")}
                 onClick={() => connectOAuth("discord")}
                 className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                   providers.has("discord")
-                    ? "accent-pill"
+                    ? "accent-pill cursor-default opacity-90"
                     : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--brand-border)]"
                 }`}
               >
@@ -455,22 +470,24 @@ export default function ProfilPage() {
               </button>
             </div>
 
-            <form onSubmit={sendEmailLogin} className="flex gap-2">
-              <input
-                type="email"
-                value={magicEmail}
-                onChange={(e) => setMagicEmail(e.target.value)}
-                placeholder="Prijava linkom na email (bez lozinke)"
-                className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--brand)] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={sendingLink || !magicEmail.includes("@")}
-                className="shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:opacity-40"
-              >
-                Pošalji
-              </button>
-            </form>
+            {(!user || user.is_anonymous_auth) && (
+              <form onSubmit={sendEmailLogin} className="flex gap-2">
+                <input
+                  type="email"
+                  value={magicEmail}
+                  onChange={(e) => setMagicEmail(e.target.value)}
+                  placeholder="Prijava linkom na email (bez lozinke)"
+                  className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--brand)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingLink || !magicEmail.includes("@")}
+                  className="shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:opacity-40"
+                >
+                  Pošalji
+                </button>
+              </form>
+            )}
           </section>
         </div>
 

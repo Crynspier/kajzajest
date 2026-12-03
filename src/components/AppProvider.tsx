@@ -162,8 +162,11 @@ declare global {
           appearance?: "always" | "execute" | "interaction-only";
           theme?: "dark" | "light" | "auto";
           callback?: (token: string) => void;
+          "before-interactive-callback"?: () => void;
+          "after-interactive-callback"?: () => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
+          "timeout-callback"?: () => void;
         }
       ) => string;
       reset: (widgetId?: string) => void;
@@ -195,11 +198,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const lastPublicFetchAt = useRef(0);
   const realtimeTimer = useRef<number | null>(null);
 
-  // Invisible Cloudflare Turnstile state
+  // On-demand Cloudflare Turnstile state (destroyed immediately after each verification)
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
-  const turnstileTokenRef = useRef<string | null>(null);
-  const turnstileWaitersRef = useRef<Array<(token: string | null) => void>>([]);
+  const turnstileQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const turnstileCancelRef = useRef<(() => void) | null>(null);
+  const [turnstileInteractive, setTurnstileInteractive] = useState(false);
 
   const [pub, setPub] = useState<PublicLivePayload>({
     loading: true,
@@ -362,111 +366,148 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load & mount Cloudflare Turnstile (interaction-only / invisible for humans)
+  // Cleanup Turnstile widget on unmount
   useEffect(() => {
-    if (!TURNSTILE_SITE_KEY) return;
-    let cancelled = false;
-
-    const mountWidget = () => {
-      if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
-      if (turnstileWidgetIdRef.current) return;
-      turnstileWidgetIdRef.current = window.turnstile.render(
-        turnstileContainerRef.current,
-        {
-          sitekey: TURNSTILE_SITE_KEY,
-          appearance: "interaction-only",
-          theme: "dark",
-          callback: (token: string) => {
-            turnstileTokenRef.current = token;
-            const waiters = turnstileWaitersRef.current.splice(0);
-            for (const resolve of waiters) resolve(token);
-          },
-          "expired-callback": () => {
-            turnstileTokenRef.current = null;
-            if (turnstileWidgetIdRef.current) {
-              window.turnstile?.reset(turnstileWidgetIdRef.current);
-            }
-          },
-          "error-callback": () => {
-            turnstileTokenRef.current = null;
-            const waiters = turnstileWaitersRef.current.splice(0);
-            for (const resolve of waiters) resolve(null);
-          },
-        }
-      );
-    };
-
-    if (window.turnstile) {
-      mountWidget();
-    } else {
-      const existing = document.querySelector<HTMLScriptElement>(
-        'script[data-turnstile="true"]'
-      );
-      if (existing) {
-        existing.addEventListener("load", mountWidget, { once: true });
-      } else {
-        const script = document.createElement("script");
-        script.src =
-          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.async = true;
-        script.defer = true;
-        script.dataset.turnstile = "true";
-        script.addEventListener("load", mountWidget, { once: true });
-        document.head.appendChild(script);
-      }
-    }
-
     return () => {
-      cancelled = true;
+      turnstileCancelRef.current?.();
       if (turnstileWidgetIdRef.current) {
-        window.turnstile?.remove(turnstileWidgetIdRef.current);
+        try {
+          window.turnstile?.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore
+        }
         turnstileWidgetIdRef.current = null;
       }
     };
   }, []);
 
+  const ensureTurnstileScript = useCallback((): Promise<boolean> => {
+    if (!TURNSTILE_SITE_KEY || typeof window === "undefined") {
+      return Promise.resolve(false);
+    }
+    if (window.turnstile) return Promise.resolve(true);
+
+    return new Promise<boolean>((resolve) => {
+      const timeout = window.setTimeout(() => resolve(Boolean(window.turnstile)), 8000);
+      const done = () => {
+        window.clearTimeout(timeout);
+        resolve(Boolean(window.turnstile));
+      };
+
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[data-turnstile="true"]'
+      );
+      if (existing) {
+        if (window.turnstile) {
+          done();
+          return;
+        }
+        existing.addEventListener("load", done, { once: true });
+        existing.addEventListener("error", done, { once: true });
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.src =
+        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.defer = true;
+      script.dataset.turnstile = "true";
+      script.addEventListener("load", done, { once: true });
+      script.addEventListener("error", done, { once: true });
+      document.head.appendChild(script);
+    });
+  }, []);
+
+  // On-demand single-use token minting:
+  // - Invisible for almost all users
+  // - Shows floating challenge card ONLY if Cloudflare fires before-interactive-callback
+  // - Immediately removes & destroys the widget as soon as human check completes (never stays stuck!)
   const getTurnstileToken = useCallback(async (): Promise<string | null> => {
     if (!TURNSTILE_SITE_KEY) return null;
 
-    if (turnstileTokenRef.current) {
-      const token = turnstileTokenRef.current;
-      turnstileTokenRef.current = null;
-      // Pre-mint next token in background so consecutive votes feel instant
-      window.setTimeout(() => {
-        if (turnstileWidgetIdRef.current) {
-          window.turnstile?.reset(turnstileWidgetIdRef.current);
+    const run = async (): Promise<string | null> => {
+      const loaded = await ensureTurnstileScript();
+      const container = turnstileContainerRef.current;
+      if (!loaded || !window.turnstile || !container) return null;
+
+      // Ensure no leftover widget from a prior run
+      if (turnstileWidgetIdRef.current) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore
         }
-      }, 50);
-      return token;
-    }
+        turnstileWidgetIdRef.current = null;
+      }
+      container.innerHTML = "";
 
-    if (turnstileWidgetIdRef.current) {
-      window.turnstile?.reset(turnstileWidgetIdRef.current);
-    }
+      const isLightMode = document.documentElement.dataset.theme === "light";
 
-    return new Promise<string | null>((resolve) => {
-      const timer = window.setTimeout(() => {
-        turnstileWaitersRef.current = turnstileWaitersRef.current.filter(
-          (w) => w !== wrapped
-        );
-        resolve(null);
-      }, 5000);
+      return new Promise<string | null>((resolve) => {
+        let settled = false;
+        let timerId: number | null = null;
 
-      const wrapped = (tok: string | null) => {
-        window.clearTimeout(timer);
-        if (tok) {
-          turnstileTokenRef.current = null;
-          window.setTimeout(() => {
-            if (turnstileWidgetIdRef.current) {
-              window.turnstile?.reset(turnstileWidgetIdRef.current);
+        const cleanupAndResolve = (token: string | null) => {
+          if (settled) return;
+          settled = true;
+          if (timerId !== null) {
+            window.clearTimeout(timerId);
+            timerId = null;
+          }
+          turnstileCancelRef.current = null;
+          setTurnstileInteractive(false);
+          if (turnstileWidgetIdRef.current) {
+            try {
+              window.turnstile?.remove(turnstileWidgetIdRef.current);
+            } catch {
+              // ignore
             }
-          }, 50);
+            turnstileWidgetIdRef.current = null;
+          }
+          if (turnstileContainerRef.current) {
+            turnstileContainerRef.current.innerHTML = "";
+          }
+          resolve(token);
+        };
+
+        turnstileCancelRef.current = () => cleanupAndResolve(null);
+        // 10s for silent check; extended to 60s if human click is requested
+        timerId = window.setTimeout(() => cleanupAndResolve(null), 10_000);
+
+        try {
+          turnstileWidgetIdRef.current = window.turnstile!.render(container, {
+            sitekey: TURNSTILE_SITE_KEY,
+            appearance: "interaction-only",
+            theme: isLightMode ? "light" : "dark",
+            callback: (token: string) => cleanupAndResolve(token),
+            "before-interactive-callback": () => {
+              if (settled) return;
+              setTurnstileInteractive(true);
+              if (timerId !== null) window.clearTimeout(timerId);
+              timerId = window.setTimeout(() => cleanupAndResolve(null), 60_000);
+            },
+            "after-interactive-callback": () => {
+              setTurnstileInteractive(false);
+            },
+            "expired-callback": () => cleanupAndResolve(null),
+            "error-callback": () => cleanupAndResolve(null),
+            "timeout-callback": () => cleanupAndResolve(null),
+          });
+        } catch {
+          cleanupAndResolve(null);
         }
-        resolve(tok);
-      };
-      turnstileWaitersRef.current.push(wrapped);
-    });
-  }, []);
+      });
+    };
+
+    // Serialize Turnstile executions so concurrent requests never overwrite each other's widget
+    const next = turnstileQueueRef.current.then(run, run);
+    turnstileQueueRef.current = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }, [ensureTurnstileScript]);
 
   // Auth bootstrap + visibility-aware Realtime (disconnects when tab is hidden to save Free Tier sockets!)
   // + jittered debounce (1.5s–4.5s) to eliminate Realtime thundering herd!
@@ -669,9 +710,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       {TURNSTILE_SITE_KEY && (
         <div
-          ref={turnstileContainerRef}
-          className="fixed bottom-24 right-3 z-40"
-        />
+          aria-hidden={!turnstileInteractive}
+          className={
+            turnstileInteractive
+              ? "fixed bottom-20 right-3 z-50 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-[var(--fg)] shadow-xl md:bottom-5 md:right-5"
+              : "pointer-events-none fixed bottom-24 right-3 -z-10 opacity-0"
+          }
+        >
+          {turnstileInteractive && (
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
+                Sigurnosna provjera
+              </span>
+              <button
+                type="button"
+                onClick={() => turnstileCancelRef.current?.()}
+                aria-label="Zatvori provjeru"
+                className="rounded-full px-1.5 py-0.5 font-mono-num text-xs text-[var(--fg-subtle)] hover:text-[var(--fg)]"
+              >
+                ×
+              </button>
+            </div>
+          )}
+          <div ref={turnstileContainerRef} />
+        </div>
       )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4 md:bottom-6">
