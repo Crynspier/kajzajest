@@ -12,6 +12,7 @@ import {
   type MealPeriod,
   POINTS,
 } from "@/lib/constants";
+import { isValidDishName, sanitizeUserText } from "@/lib/sanitize";
 import {
   canConfirmMealPeriod,
   DEFAULT_SCHEDULE_RULES,
@@ -34,7 +35,14 @@ import { verifyTurnstileToken } from "@/lib/turnstile";
 const DishVoteSchema = z.object({
   entry_id: z.string().uuid().optional(),
   dish_id: z.string().uuid().optional(),
-  custom_dish_name: z.string().trim().min(2).max(64).optional(),
+  custom_dish_name: z
+    .string()
+    .transform((v) => sanitizeUserText(v, 64))
+    .refine(
+      (v) => isValidDishName(v),
+      "Naziv jela mora sadržavati barem 2 slova ili broja."
+    )
+    .optional(),
   custom_category: z
     .enum(["dessert", "fruit", "bakery", "main", "side", "extra"])
     .optional(),
@@ -82,7 +90,10 @@ export async function POST(request: Request) {
 
     const parsed = DishVoteSchema.safeParse(await request.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: "Neispravni podaci glasa." }, { status: 400 });
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Neispravni podaci glasa." },
+        { status: 400 }
+      );
     }
 
     const {

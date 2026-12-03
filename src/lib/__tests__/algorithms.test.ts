@@ -17,6 +17,11 @@ import {
   getZagrebMidnightIso,
   resolveScheduleStatus,
 } from "../schedule";
+import {
+  isValidDishName,
+  sanitizeSafeRedirectPath,
+  sanitizeUserText,
+} from "../sanitize";
 import { _resetRateLimitsForTest, checkRateLimit } from "../server/rateLimit";
 
 describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
@@ -248,5 +253,32 @@ describe("Sliding-window API rate limiter", () => {
 
     // After 61s window rolls over
     assert.equal(checkRateLimit("ip:1", 2, 60_000, t0 + 61_000).allowed, true);
+  });
+});
+
+describe("Input sanitization & open-redirect protection", () => {
+  it("blocks protocol-relative and backslash open redirects", () => {
+    assert.equal(sanitizeSafeRedirectPath("//evil.com"), "/profil");
+    assert.equal(sanitizeSafeRedirectPath("/\\evil.com"), "/profil");
+    assert.equal(sanitizeSafeRedirectPath("https://evil.com/x"), "/profil");
+    assert.equal(sanitizeSafeRedirectPath("/meni?tab=orders"), "/meni?tab=orders");
+    assert.equal(sanitizeSafeRedirectPath("/profil"), "/profil");
+  });
+
+  it("strips bidi/control/Zalgo chars while keeping Croatian diacritics", () => {
+    assert.equal(
+      sanitizeUserText("  Čevapi \u202Es lukom\u0000  ", 64),
+      "Čevapi s lukom"
+    );
+    assert.equal(
+      sanitizeUserText("Šampinjoni\u0301\u0302\u0303 sa đumbirom", 64),
+      "Šampinjoni sa đumbirom"
+    );
+  });
+
+  it("rejects symbol-only custom dish names that produce empty slugs", () => {
+    assert.equal(isValidDishName(sanitizeUserText("!!!", 64)), false);
+    assert.equal(isValidDishName(sanitizeUserText("...", 64)), false);
+    assert.equal(isValidDishName(sanitizeUserText("Palačinke s nutellom", 64)), true);
   });
 });

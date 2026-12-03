@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserLevel } from "@/lib/algorithms";
+import { RESERVED_HANDLES, sanitizeUserText } from "@/lib/sanitize";
 import { ensureUserProfile } from "@/lib/server/points";
 import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
@@ -27,13 +28,21 @@ function normalizeHandle(raw: string): string {
 }
 
 const UpdateProfileSchema = z.object({
-  display_name: z.string().trim().max(32).nullable().optional(),
+  display_name: z
+    .string()
+    .transform((v) => sanitizeUserText(v, 32))
+    .nullable()
+    .optional(),
   handle: z
     .string()
     .transform(normalizeHandle)
     .refine(
       (v) => /^[a-z0-9_]{3,24}$/.test(v),
       "Profilni link (@handle) mora imati najmanje 3 slova ili broja."
+    )
+    .refine(
+      (v) => !RESERVED_HANDLES.has(v),
+      "Taj profilni link je rezerviran."
     )
     .optional(),
   faculty: z.enum(["foi", "sjever", "other"]).nullable().optional(),

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
+import { sanitizeSafeRedirectPath } from "@/lib/sanitize";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const errorCode = searchParams.get("error_code");
-  const next = searchParams.get("next") ?? "/profil";
-  const safeNext = next.startsWith("/") ? next : "/profil";
+  const safeNext = sanitizeSafeRedirectPath(searchParams.get("next"), "/profil");
 
   if (errorCode) {
     return NextResponse.redirect(
