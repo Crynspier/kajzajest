@@ -74,7 +74,7 @@ export default function ProfilPage() {
   const [displayName, setDisplayName] = useState("");
   const [handle, setHandle] = useState("");
   const [faculty, setFaculty] = useState<Faculty | "">("");
-  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [hideFacultyWhenAnon, setHideFacultyWhenAnon] = useState(false);
   const [avatarSource, setAvatarSource] = useState<"google" | "discord" | "monogram">(
     "monogram"

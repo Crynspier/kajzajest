@@ -58,7 +58,10 @@ def infer_category(dish_name: str, group_name: str) -> str:
         return "soup"
     if any(k in low for k in ["salata", "kupus", "zelje", "cikla", "krastav", "rajčic"]):
         return "salad"
-    if any(k in low for k in ["kolač", "torta", "puding", "štrudl", "palačink", "desert", "voće", "kompot", "jabuka", "banana", "naranča"]):
+    # Official meal desserts/sides (kompot, puding, jogurt) stay as 'extra' so they NEVER pollute Pult (Kolači) catalog
+    if any(k in low for k in ["kompot", "puding", "jogurt", "voćni jogurt"]):
+        return "extra"
+    if any(k in low for k in ["kolač", "torta", "štrudl", "palačink", "desert", "voće", "jabuka", "banana", "naranča"]):
         if any(k in low for k in ["jabuka", "banana", "naranča", "voće"]):
             return "fruit"
         return "dessert"
@@ -233,7 +236,7 @@ def parse_scvz_html(html: str) -> dict[str, list[dict[str, str]]]:
         current_meal = "lunch"
         current_group = "Službeni meni"
         day_dishes: list[dict[str, str]] = []
-        seen_keys: set[tuple[str, str]] = set()
+        seen_index: dict[tuple[str, str], int] = {}
 
         for el in block.find_all(["h2", "h3", "h4", "h5", "strong", "p", "li", "td"]):
             # Skip nested children already captured via parent <p>/<li>
@@ -282,9 +285,19 @@ def parse_scvz_html(html: str) -> dict[str, list[dict[str, str]]]:
             if el.name in ("p", "li", "td"):
                 for group_for_item, dish_name in parse_paragraph_lines(txt, current_group):
                     slug = slugify_hr(dish_name)
-                    if not slug or (current_meal, slug) in seen_keys:
+                    if not slug:
                         continue
-                    seen_keys.add((current_meal, slug))
+                    key = (current_meal, slug)
+                    if key in seen_index:
+                        existing = day_dishes[seen_index[key]]
+                        existing_groups = [
+                            g.strip() for g in existing["menu_group"].split("·") if g.strip()
+                        ]
+                        if group_for_item and group_for_item not in existing_groups:
+                            existing_groups.append(group_for_item)
+                            existing["menu_group"] = " · ".join(existing_groups)
+                        continue
+                    seen_index[key] = len(day_dishes)
                     day_dishes.append(
                         {
                             "name": dish_name,
@@ -447,15 +460,31 @@ def sync_menus_to_supabase(
         upserted_catalog = sb.upsert("dish_catalog", dedup_catalog, on_conflict="slug")
         slug_to_id = {row["slug"]: row["id"] for row in upserted_catalog}
 
-        # Fetch existing official entries (with dish names) for discrepancy detection
+        # Fetch existing official entries (with dish names & menu_group) for discrepancy detection
         existing_official = sb.select(
             "daily_menu_entries",
             {
-                "select": "id,meal_period,dish_id,was_removed_from_official,dish:dish_catalog(name)",
+                "select": "id,meal_period,dish_id,menu_group,was_removed_from_official,dish:dish_catalog(name)",
                 "menu_date": f"eq.{menu_date}",
                 "source": "eq.official",
             },
         )
+
+        # Keep multi-menu group labels (e.g. "Meni 1 · Vege") synced on already-stored official entries
+        existing_by_key = {
+            (row["meal_period"], row["dish_id"]): row for row in existing_official
+        }
+        for d in dishes:
+            dish_id = slug_to_id.get(d["slug"])
+            if not dish_id:
+                continue
+            prev_row = existing_by_key.get((d["meal_period"], dish_id))
+            if prev_row and prev_row.get("menu_group") != d["menu_group"]:
+                sb.patch(
+                    "daily_menu_entries",
+                    {"id": f"eq.{prev_row['id']}"},
+                    {"menu_group": d["menu_group"]},
+                )
 
         to_insert, removed_rows, change_logs = compute_meal_discrepancies(
             existing_official, dishes, slug_to_id

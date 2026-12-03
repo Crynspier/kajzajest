@@ -6,7 +6,7 @@ import { type DailyMenuEntry, useApp } from "@/components/AppProvider";
 import { BottomSheet } from "@/components/BottomSheet";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CrowdCard } from "@/components/CrowdCard";
-import { DishRow } from "@/components/DishRow";
+import { GroupedMenuList } from "@/components/GroupedMenuList";
 import {
   IconCheck,
   IconMoon,
@@ -76,15 +76,13 @@ export default function HomePage() {
       e.availability_status !== "unconfirmed"
   );
 
-  // Active meal entries (including official desserts & confirmed crowdsourced dishes bound to the active meal)
+  // Active meal entries (all official + confirmed student dishes for the active meal)
   const activeMealPeriod = schedule?.defaultMealTab ?? "lunch";
-  const activeMealEntries = live.entries
-    .filter((e) => {
-      if (e.meal_period === "all_day") return false;
-      if (e.availability_status === "unconfirmed") return false;
-      return e.meal_period === activeMealPeriod;
-    })
-    .slice(0, 8);
+  const activeMealEntries = live.entries.filter((e) => {
+    if (e.meal_period === "all_day") return false;
+    if (e.availability_status === "unconfirmed") return false;
+    return e.meal_period === activeMealPeriod;
+  });
 
   // Day progress for timeline bar (when open)
   const timelinePct = (() => {
@@ -619,17 +617,12 @@ export default function HomePage() {
             </div>
 
             {activeMealEntries.length > 0 ? (
-              <div className="divide-y divide-[var(--border)]">
-                {activeMealEntries.map((entry) => (
-                  <DishRow
-                    key={entry.id}
-                    entry={entry}
-                    userRating={live.userRatings[entry.id]}
-                    userVote={live.userVotes[entry.id]}
-                    permission={live.mealPermissions[entry.meal_period]}
-                  />
-                ))}
-              </div>
+              <GroupedMenuList
+                entries={activeMealEntries}
+                userRatings={live.userRatings}
+                userVotes={live.userVotes}
+                permission={live.mealPermissions[activeMealPeriod]}
+              />
             ) : (
               <p className="pt-1 text-sm leading-relaxed text-[var(--fg-muted)]">
                 Službeni meni za ovaj termin još nije objavljen na SCVZ stranici.{" "}

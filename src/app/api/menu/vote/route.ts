@@ -243,7 +243,9 @@ export async function POST(request: Request) {
               ? "Peciva & Ekstra"
               : catRow?.is_order_item
                 ? "Jela po narudžbi"
-                : "Dodatno na pultu";
+                : resolvedPeriod === "all_day"
+                  ? "Dodatno na pultu"
+                  : "Dodatno na liniji";
 
       const { data: entryRow } = await admin
         .from("daily_menu_entries")

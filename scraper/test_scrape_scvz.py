@@ -33,11 +33,11 @@ def test_parse_real_scvz_columns():
     <div class="choose-date"><a class="active">03.12.2026.</a></div>
     <div class="jelovnik-content active">
       <h3>Ručak</h3>
-      <p>1.<br/>Bistra juha<br/>Pečena piletina<br/>Mlinci</p>
-      <p>Vege<br/>Šampinjoni zapečeni<br/>sa sirom</p>
+      <p>1.<br/>Bistra juha<br/>Pečena piletina<br/>Mlinci<br/>Zelena salata<br/>Kompot od breskvi</p>
+      <p>Vege<br/>Šampinjoni zapečeni<br/>sa sirom<br/>Zelena salata</p>
       <p>Jela na narudžbu<br/>Pljeskavica sa sirom</p>
       <h3>Večera</h3>
-      <p>1.<br/>Tjestenina s mljevenim mesom</p>
+      <p>1.<br/>Tjestenina s mljevenim mesom<br/>Puding - čokolada</p>
     </div>
     """
     res = parse_scvz_html(sample)
@@ -48,6 +48,9 @@ def test_parse_real_scvz_columns():
     by_name = {i["name"]: i for i in items}
     assert by_name["Pečena piletina"]["menu_group"] == "Meni 1"
     assert by_name["Šampinjoni zapečeni sa sirom"]["menu_group"] == "Vege"
+    assert by_name["Zelena salata"]["menu_group"] == "Meni 1 · Vege"
+    assert by_name["Kompot od breskvi"]["category"] == "extra"
+    assert by_name["Puding - čokolada"]["category"] == "extra"
     assert by_name["Pljeskavica sa sirom"]["menu_group"] == "Jela na narudžbu"
     assert by_name["Tjestenina s mljevenim mesom"]["category"] == "main"
 

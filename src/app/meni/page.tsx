@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { BottomSheet } from "@/components/BottomSheet";
 import { DishRow } from "@/components/DishRow";
+import { GroupedMenuList } from "@/components/GroupedMenuList";
 import {
   IconCheck,
   IconLock,
@@ -177,7 +178,11 @@ export default function MeniPage() {
   const pultEntriesByDishId = useMemo(() => {
     const map = new Map<string, (typeof live.entries)[number]>();
     for (const e of live.entries) {
-      if (e.dish && ["dessert", "fruit", "bakery"].includes(e.dish.category)) {
+      if (
+        e.meal_period === "all_day" &&
+        e.dish &&
+        ["dessert", "fruit", "bakery"].includes(e.dish.category)
+      ) {
         map.set(e.dish_id, e);
       }
     }
@@ -579,18 +584,13 @@ export default function MeniPage() {
             </div>
 
             {officialTabEntries.length > 0 ? (
-              <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                {officialTabEntries.map((entry) => (
-                  <DishRow
-                    key={entry.id}
-                    entry={entry}
-                    userRating={live.userRatings[entry.id]}
-                    userVote={live.userVotes[entry.id]}
-                    permission={tabPermission}
-                    allowRating={isViewingToday}
-                  />
-                ))}
-              </div>
+              <GroupedMenuList
+                entries={officialTabEntries}
+                userRatings={live.userRatings}
+                userVotes={live.userVotes}
+                permission={tabPermission}
+                allowRating={isViewingToday}
+              />
             ) : (
               <p className="border-t border-[var(--border)] pt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
                 {activeTab === "orders"

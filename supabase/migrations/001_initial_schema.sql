@@ -18,7 +18,7 @@ create table if not exists public.profiles (
   discord_avatar_url text,
   faculty text
     check (faculty is null or faculty in ('foi', 'sjever', 'other')),
-  is_anonymous boolean not null default true,
+  is_anonymous boolean not null default false,
   hide_faculty_when_anon boolean not null default false,
   -- Silent anti-troll weight: NEVER exposed in public_profiles
   trust_score numeric(4,2) not null default 1.00
@@ -86,7 +86,7 @@ begin
     end,
     case when v_provider = 'google' then v_avatar else null end,
     case when v_provider = 'discord' then v_avatar else null end,
-    true
+    false
   )
   on conflict (id) do nothing;
 

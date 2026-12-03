@@ -117,6 +117,7 @@ export async function ensureUserProfile(
 
   let googleAvatar: string | null = existing?.google_avatar_url ?? null;
   let discordAvatar: string | null = existing?.discord_avatar_url ?? null;
+  let oauthDisplayName: string | null = existing?.display_name ?? null;
 
   for (const id of user.identities ?? []) {
     const avatar =
@@ -125,27 +126,54 @@ export async function ensureUserProfile(
       null;
     if (id.provider === "google" && avatar) googleAvatar = avatar;
     if (id.provider === "discord" && avatar) discordAvatar = avatar;
+
+    if (!oauthDisplayName && (id.provider === "google" || id.provider === "discord")) {
+      const candidate =
+        (id.identity_data?.full_name as string | undefined) ||
+        (id.identity_data?.name as string | undefined) ||
+        (id.identity_data?.global_name as string | undefined) ||
+        null;
+      if (candidate?.trim()) {
+        oauthDisplayName = candidate.trim().slice(0, 32);
+      }
+    }
   }
 
   if (existing) {
-    if (
+    // Untouched freshly-triggered profile from legacy SQL trigger (created_at === updated_at):
+    // ensure Anonymous mode starts OFF until the user explicitly opts in on /profil.
+    const isUntouchedLegacyAnon =
+      existing.is_anonymous === true &&
+      existing.created_at &&
+      existing.updated_at &&
+      existing.created_at === existing.updated_at;
+
+    const needsUpdate =
       googleAvatar !== existing.google_avatar_url ||
-      discordAvatar !== existing.discord_avatar_url
-    ) {
+      discordAvatar !== existing.discord_avatar_url ||
+      oauthDisplayName !== existing.display_name ||
+      isUntouchedLegacyAnon;
+
+    if (needsUpdate) {
       const nextSource =
         existing.avatar_source === "monogram" && (googleAvatar || discordAvatar)
           ? googleAvatar
             ? "google"
             : "discord"
           : existing.avatar_source;
+      const patch: Record<string, unknown> = {
+        google_avatar_url: googleAvatar,
+        discord_avatar_url: discordAvatar,
+        display_name: oauthDisplayName,
+        avatar_source: nextSource,
+        updated_at: new Date().toISOString(),
+      };
+      if (isUntouchedLegacyAnon) {
+        patch.is_anonymous = false;
+      }
       const { data: updated } = await admin
         .from("profiles")
-        .update({
-          google_avatar_url: googleAvatar,
-          discord_avatar_url: discordAvatar,
-          avatar_source: nextSource,
-          updated_at: new Date().toISOString(),
-        })
+        .update(patch)
         .eq("id", user.id)
         .select("*")
         .single();
@@ -160,10 +188,11 @@ export async function ensureUserProfile(
     .insert({
       id: user.id,
       handle: `student_${suffix}`,
+      display_name: oauthDisplayName,
       google_avatar_url: googleAvatar,
       discord_avatar_url: discordAvatar,
       avatar_source: googleAvatar ? "google" : discordAvatar ? "discord" : "monogram",
-      is_anonymous: true,
+      is_anonymous: false,
     })
     .select("*")
     .single();

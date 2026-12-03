@@ -76,18 +76,18 @@ export default function AdminPage() {
 
   if (error) {
     return (
-      <main className="flex flex-1 flex-col gap-4 px-4 pt-6">
+      <main className="flex flex-1 flex-col gap-4 px-4 pt-6 md:px-6">
         <Link
           href="/profil"
-          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
         >
           <ArrowLeft className="h-4 w-4" />
           Natrag na profil
         </Link>
-        <div className="surface-card p-5 text-sm text-zinc-300">
+        <div className="surface-card p-5 text-sm text-[var(--fg)]">
           {error}
-          <p className="mt-2 text-xs text-zinc-500">
-            Za admin pristup postavi <code className="font-mono">role = &apos;admin&apos;</code> na svom retku u tablici <code className="font-mono">profiles</code> u Supabaseu.
+          <p className="mt-2 text-xs text-[var(--fg-subtle)]">
+            Za admin pristup postavi <code className="font-mono-num">role = &apos;admin&apos;</code> na svom retku u tablici <code className="font-mono-num">profiles</code> u Supabaseu.
           </p>
         </div>
       </main>
@@ -96,25 +96,25 @@ export default function AdminPage() {
 
   if (!data) {
     return (
-      <main className="px-4 pt-6">
-        <div className="h-48 animate-pulse rounded-2xl bg-[#111114]" />
+      <main className="px-4 pt-6 md:px-6">
+        <div className="h-48 animate-pulse rounded-2xl bg-[var(--surface)]" />
       </main>
     );
   }
 
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-4">
+    <main className="flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-7">
       <div className="flex items-center justify-between">
         <Link
           href="/profil"
-          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
         >
           <ArrowLeft className="h-4 w-4" />
           Profil
         </Link>
-        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300">
+        <span className="inline-flex items-center gap-1 font-mono-num text-xs text-[var(--q-med)]">
           <Shield className="h-3.5 w-3.5" />
-          Admin • {data.zagrebDate}
+          Admin · {data.zagrebDate}
         </span>
       </div>
 

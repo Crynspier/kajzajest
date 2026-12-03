@@ -19,6 +19,7 @@ interface DishRowProps {
   userVote?: "available" | "low" | "sold_out";
   permission?: MealConfirmPermission;
   allowRating?: boolean;
+  hideGroupTag?: boolean;
 }
 
 const SOURCE_LABELS = {
@@ -27,12 +28,18 @@ const SOURCE_LABELS = {
   permanent_order: "Po narudžbi",
 } as const;
 
+function isAlwaysPresentStaple(name: string): boolean {
+  const low = name.toLowerCase();
+  return /\b(puding|jogurt)\b/.test(low);
+}
+
 export function DishRow({
   entry,
   userRating,
   userVote,
   permission,
   allowRating = true,
+  hideGroupTag = false,
 }: DishRowProps) {
   const { getGpsPosition, getTurnstileToken, live, refreshLive, toast } = useApp();
   const [busy, setBusy] = useState(false);
@@ -40,8 +47,9 @@ export function DishRow({
 
   const canVote = permission ? permission.allowed : true;
   const dishName = entry.dish?.name ?? "Nepoznato jelo";
-  const isSoldOut = entry.availability_status === "sold_out";
-  const isLow = entry.availability_status === "low";
+  const isStaple = isAlwaysPresentStaple(dishName);
+  const isSoldOut = !isStaple && entry.availability_status === "sold_out";
+  const isLow = !isStaple && entry.availability_status === "low";
   const isUnconfirmed = entry.availability_status === "unconfirmed";
 
   async function voteStatus(vote: "available" | "low" | "sold_out") {
@@ -144,34 +152,42 @@ export function DishRow({
     ? entry.menu_group
     : SOURCE_LABELS[entry.source];
 
+  const hasRatingMeta =
+    entry.today_rating_count > 0 ||
+    Boolean(entry.dish && entry.dish.historical_rating_count > 0);
+
   return (
     <>
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        className="group flex w-full items-baseline justify-between gap-3 py-3 text-left transition-colors hover:bg-[var(--surface)]/50"
+        className={`group flex w-full items-baseline justify-between gap-3 text-left transition-colors hover:bg-[var(--surface-raised)]/50 ${
+          hideGroupTag ? "py-2.5" : "py-3"
+        }`}
       >
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[10px] text-[var(--fg-subtle)]">
-            <span>{groupTag}</span>
-            {entry.source === "crowdsourced" && entry.menu_group && (
-              <span>· Studenti</span>
-            )}
-            {entry.today_rating_count > 0 ? (
-              <span className="inline-flex items-center gap-0.5 text-[var(--q-med)]">
-                <IconStar filled className="h-2.5 w-2.5" />
-                {Number(entry.today_rating_avg).toFixed(1)} ({entry.today_rating_count})
-              </span>
-            ) : entry.dish && entry.dish.historical_rating_count > 0 ? (
-              <span className="inline-flex items-center gap-0.5 text-[var(--fg-subtle)]">
-                <IconStar className="h-2.5 w-2.5" />
-                {Number(entry.dish.historical_avg_rating).toFixed(1)}
-              </span>
-            ) : null}
-          </div>
+          {(!hideGroupTag || hasRatingMeta) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[10px] text-[var(--fg-subtle)]">
+              {!hideGroupTag && <span>{groupTag}</span>}
+              {!hideGroupTag && entry.source === "crowdsourced" && entry.menu_group && (
+                <span>· Studenti</span>
+              )}
+              {entry.today_rating_count > 0 ? (
+                <span className="inline-flex items-center gap-0.5 text-[var(--q-med)]">
+                  <IconStar filled className="h-2.5 w-2.5" />
+                  {Number(entry.today_rating_avg).toFixed(1)} ({entry.today_rating_count})
+                </span>
+              ) : entry.dish && entry.dish.historical_rating_count > 0 ? (
+                <span className="inline-flex items-center gap-0.5 text-[var(--fg-subtle)]">
+                  <IconStar className="h-2.5 w-2.5" />
+                  {Number(entry.dish.historical_avg_rating).toFixed(1)}
+                </span>
+              ) : null}
+            </div>
+          )}
 
           <p
-            className={`mt-0.5 text-[15px] leading-snug ${
+            className={`${!hideGroupTag || hasRatingMeta ? "mt-0.5" : ""} text-[14.5px] leading-snug ${
               isSoldOut
                 ? "text-[var(--fg-subtle)] line-through"
                 : "text-[var(--fg)] group-hover:text-[var(--brand-fg)]"
@@ -211,94 +227,104 @@ export function DishRow({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={dishName}
-        subtitle={`${SOURCE_LABELS[entry.source]} · ${
-          isSoldOut
-            ? "Označeno kao nestalo"
-            : isLow
-              ? "Pri kraju"
-              : isUnconfirmed
-                ? `Čeka potvrdu (${entry.available_votes}/${CROWDSOURCED_CONFIRM_MIN_USERS})`
-                : `Dostupno (${entry.available_votes} potvrda)`
-        }`}
+        subtitle={
+          isStaple
+            ? "Stalna stavka kod pulta"
+            : `${SOURCE_LABELS[entry.source]} · ${
+                isSoldOut
+                  ? "Označeno kao nestalo"
+                  : isLow
+                    ? "Pri kraju"
+                    : isUnconfirmed
+                      ? `Čeka potvrdu (${entry.available_votes}/${CROWDSOURCED_CONFIRM_MIN_USERS})`
+                      : `Dostupno (${entry.available_votes} potvrda)`
+              }`
+        }
       >
         <div className="space-y-5">
-          {/* Availability voting */}
-          <div className="space-y-2">
-            <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-              Stanje na liniji
+          {/* Availability voting (omitted for always-present counter staples like puding/jogurt) */}
+          {isStaple ? (
+            <p className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs text-[var(--fg-muted)]">
+              Ova stavka je redovito dostupna kod pulta pa nije potrebno prijavljivati ima li je.
             </p>
-            {canVote ? (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => voteStatus("available")}
-                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
-                      userVote === "available"
-                        ? "accent-pill"
-                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand-border)]"
-                    }`}
-                  >
-                    <IconCheck className="h-4 w-4 text-[var(--q-low)]" />
-                    <span>
-                      {isUnconfirmed ? "Potvrdi" : "Ima"} ({entry.available_votes})
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => voteStatus("low")}
-                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
-                      userVote === "low"
-                        ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
-                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-med)]"
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: "var(--q-med)" }}
-                    />
-                    <span>Pri kraju ({entry.low_votes})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => voteStatus("sold_out")}
-                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
-                      userVote === "sold_out"
-                        ? "border-[var(--q-red)] bg-[var(--surface-raised)] text-[var(--q-red)]"
-                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-red)]"
-                    }`}
-                  >
-                    <IconX className="h-4 w-4 text-[var(--q-red)]" />
-                    <span>Nestalo ({entry.sold_out_votes})</span>
-                  </button>
-                </div>
-
-                {userVote && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={withdrawVote}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] py-2 text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)] disabled:opacity-50"
-                  >
-                    <IconUndo className="h-3.5 w-3.5" />
-                    <span>Povuci moju prijavu</span>
-                  </button>
-                )}
-              </>
-            ) : (
-              <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--fg-muted)]">
-                <IconLock className="h-3.5 w-3.5 shrink-0 text-[var(--fg-subtle)]" />
-                <span>
-                  {permission?.reason ?? "Potvrđivanje trenutno nije dostupno."}
-                </span>
+          ) : (
+            <div className="space-y-2">
+              <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                Stanje na liniji
               </p>
-            )}
-          </div>
+              {canVote ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => voteStatus("available")}
+                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                        userVote === "available"
+                          ? "accent-pill"
+                          : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                      }`}
+                    >
+                      <IconCheck className="h-4 w-4 text-[var(--q-low)]" />
+                      <span>
+                        {isUnconfirmed ? "Potvrdi" : "Ima"} ({entry.available_votes})
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => voteStatus("low")}
+                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                        userVote === "low"
+                          ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
+                          : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-med)]"
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: "var(--q-med)" }}
+                      />
+                      <span>Pri kraju ({entry.low_votes})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => voteStatus("sold_out")}
+                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                        userVote === "sold_out"
+                          ? "border-[var(--q-red)] bg-[var(--surface-raised)] text-[var(--q-red)]"
+                          : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-red)]"
+                      }`}
+                    >
+                      <IconX className="h-4 w-4 text-[var(--q-red)]" />
+                      <span>Nestalo ({entry.sold_out_votes})</span>
+                    </button>
+                  </div>
+
+                  {userVote && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={withdrawVote}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] py-2 text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)] disabled:opacity-50"
+                    >
+                      <IconUndo className="h-3.5 w-3.5" />
+                      <span>Povuci moju prijavu</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--fg-muted)]">
+                  <IconLock className="h-3.5 w-3.5 shrink-0 text-[var(--fg-subtle)]" />
+                  <span>
+                    {permission?.reason ?? "Potvrđivanje trenutno nije dostupno."}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Daily star rating (1–5) */}
           {allowRating && (
