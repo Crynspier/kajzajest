@@ -68,8 +68,8 @@ export default function InfoPage() {
               className="text-[var(--brand-fg)] underline underline-offset-2"
             >
               SCVZ stranice
-            </a>{" "}
-            i bilježi naknadne izmjene tijekom tjedna.
+            </a>
+            .
           </span>
         </div>
 
