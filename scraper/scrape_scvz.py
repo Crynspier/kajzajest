@@ -18,12 +18,17 @@ import argparse
 import datetime as dt
 import os
 import re
+import socket
 import sys
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import requests
+import urllib3.util.connection as urllib3_cn
 from bs4 import BeautifulSoup
+
+# Force IPv4: scvz.unizg.hr frequently stalls on IPv6 TLS handshakes
+urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 SCVZ_URL = "https://www.scvz.unizg.hr/jelovnik-varazdin/"
 ZAGREB_TZ = ZoneInfo("Europe/Zagreb")
@@ -104,10 +109,27 @@ def infer_category(dish_name: str, group_name: str) -> str:
                 "musaka",
                 "burger",
                 "pizza",
+                "mesom",
+                "mljeven",
+                "šampinjon",
+                "brokul",
+                "cvjetač",
             ]
         ):
             return "side"
     return "main"
+
+
+def detect_group_header(line: str) -> str | None:
+    clean = line.strip(" :–-•*").lower()
+    m_num = re.match(r"^(?:meni\s*)?([1-5])\.?$", clean)
+    if m_num:
+        return f"Meni {m_num.group(1)}"
+    if clean in ("vege", "vegetarijanski", "vegetarijanski meni", "vege meni"):
+        return "Vege"
+    if clean in ("jela na narudžbu", "jela po narudžbi", "na narudžbu", "po narudžbi", "narudžbe"):
+        return "Jela na narudžbu"
+    return None
 
 
 def parse_croatian_date(raw: str) -> str | None:
@@ -121,15 +143,25 @@ def parse_croatian_date(raw: str) -> str | None:
         return None
 
 
-def split_dish_lines(text: str) -> list[str]:
-    """Split a menu block into clean individual dish names."""
-    items: list[str] = []
+def parse_paragraph_lines(text: str, default_group: str) -> list[tuple[str, str]]:
+    """Split a menu block into clean (menu_group, dish_name) tuples, merging wrapped lines."""
+    results: list[tuple[str, str]] = []
+    active_group = default_group
+
     for raw_line in re.split(r"[\n\r;•]+", text):
         line = re.sub(r"\s+", " ", raw_line).strip(" \t-–—•*")
+        if not line:
+            continue
+
+        grp = detect_group_header(line)
+        if grp:
+            active_group = grp
+            continue
+
         if len(line) < 3:
             continue
+
         low = line.lower()
-        # Filter boilerplate & noise
         if any(
             skip in low
             for skip in [
@@ -141,8 +173,25 @@ def split_dish_lines(text: str) -> list[str]:
             ]
         ):
             continue
-        items.append(line[:110])
-    return items
+
+        # Merge wrapped lowercase continuation lines (e.g. "Šampinjoni zapečeni" + "sa sirom")
+        if line[0].islower() and results:
+            prev_group, prev_name = results[-1]
+            results[-1] = (prev_group, f"{prev_name} {line}"[:110])
+            continue
+
+        m_inline = re.match(
+            r"^(meni\s*\d+|vegetarijanski\s*meni|vege|jela\s+(?:na|po)\s+narudžb[ui]|izbor)\s*[:\-–]\s*(.+)$",
+            line,
+            re.I,
+        )
+        if m_inline:
+            active_group = detect_group_header(m_inline.group(1)) or m_inline.group(1).strip().title()
+            line = m_inline.group(2).strip()
+
+        results.append((active_group, line[:110]))
+
+    return results
 
 
 def parse_scvz_html(html: str) -> dict[str, list[dict[str, str]]]:
@@ -231,13 +280,7 @@ def parse_scvz_html(html: str) -> dict[str, list[dict[str, str]]]:
                     continue
 
             if el.name in ("p", "li", "td"):
-                for dish_name in split_dish_lines(txt):
-                    # Strip leading "Meni 1:" prefix if inline
-                    m_inline = re.match(r"^(meni\s*\d+|vegetarijanski\s*meni|izbor)\s*[:\-–]\s*(.+)$", dish_name, re.I)
-                    group_for_item = current_group
-                    if m_inline:
-                        group_for_item = m_inline.group(1).strip().title()
-                        dish_name = m_inline.group(2).strip()
+                for group_for_item, dish_name in parse_paragraph_lines(txt, current_group):
                     slug = slugify_hr(dish_name)
                     if not slug or (current_meal, slug) in seen_keys:
                         continue

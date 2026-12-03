@@ -27,6 +27,31 @@ Salata od kupusa</p>
     assert items[4]["meal_period"] == "dinner"
 
 
+def test_parse_real_scvz_columns():
+    sample = """
+    <h1 class="date-title">Studentski jelovnik <span class="date">03.12.2026.</span></h1>
+    <div class="choose-date"><a class="active">03.12.2026.</a></div>
+    <div class="jelovnik-content active">
+      <h3>Ručak</h3>
+      <p>1.<br/>Bistra juha<br/>Pečena piletina<br/>Mlinci</p>
+      <p>Vege<br/>Šampinjoni zapečeni<br/>sa sirom</p>
+      <p>Jela na narudžbu<br/>Pljeskavica sa sirom</p>
+      <h3>Večera</h3>
+      <p>1.<br/>Tjestenina s mljevenim mesom</p>
+    </div>
+    """
+    res = parse_scvz_html(sample)
+    items = res["2026-12-03"]
+    names = [i["name"] for i in items]
+    assert "Vege" not in names and "Jela na narudžbu" not in names, names
+    assert "Šampinjoni zapečeni sa sirom" in names, names
+    by_name = {i["name"]: i for i in items}
+    assert by_name["Pečena piletina"]["menu_group"] == "Meni 1"
+    assert by_name["Šampinjoni zapečeni sa sirom"]["menu_group"] == "Vege"
+    assert by_name["Pljeskavica sa sirom"]["menu_group"] == "Jela na narudžbu"
+    assert by_name["Tjestenina s mljevenim mesom"]["category"] == "main"
+
+
 def test_discrepancy_detection():
     # Monday published Friday lunch: Lazanje + Juha
     existing = [
@@ -50,4 +75,5 @@ def test_discrepancy_detection():
 
 if __name__ == "__main__":
     test_parse_scvz_html()
+    test_parse_real_scvz_columns()
     test_discrepancy_detection()

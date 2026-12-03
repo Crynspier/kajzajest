@@ -17,10 +17,10 @@ import type { MealPeriod } from "@/lib/constants";
 type MenuTab = Exclude<MealPeriod, "all_day">;
 
 const TABS: { key: MenuTab; label: string; hours: string }[] = [
-  { key: "breakfast", label: "Doručak", hours: "08:00–11:00" },
+  { key: "breakfast", label: "Doručak", hours: "08:00–10:45" },
   { key: "lunch", label: "Ručak", hours: "11:00–18:00" },
   { key: "dinner", label: "Večera", hours: "18:00–22:00" },
-  { key: "orders", label: "Narudžbe", hours: "08–10:30 · 15–17:30 · 20–21" },
+  { key: "orders", label: "Narudžbe", hours: "08–10:45 · 15–17:30 · 20–21" },
 ];
 
 const CRO_WEEKDAYS = [
@@ -99,7 +99,16 @@ export default function MeniPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!tabInitialized && live.schedule?.defaultMealTab) {
+    if (tabInitialized) return;
+    if (typeof window !== "undefined") {
+      const qTab = new URLSearchParams(window.location.search).get("tab");
+      if (qTab && ["breakfast", "lunch", "dinner", "orders"].includes(qTab)) {
+        setActiveTab(qTab as MenuTab);
+        setTabInitialized(true);
+        return;
+      }
+    }
+    if (live.schedule?.defaultMealTab) {
       setActiveTab(live.schedule.defaultMealTab);
       setTabInitialized(true);
     }
@@ -115,13 +124,11 @@ export default function MeniPage() {
 
   const activeTabMeta = TABS.find((t) => t.key === activeTab)!;
 
-  // Official dishes for active tab
+  // Official dishes for active tab (keep official meal desserts in their meal period!)
   const officialTabEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return live.entries.filter((e) => {
-      if (e.dish && ["dessert", "fruit", "bakery"].includes(e.dish.category)) {
-        return false;
-      }
+      if (e.meal_period === "all_day") return false;
       if (e.meal_period !== activeTab) return false;
       if (e.source === "crowdsourced" && activeTab !== "orders") return false;
       if (!q) return true;
@@ -133,7 +140,11 @@ export default function MeniPage() {
   const extraLineEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return live.entries.filter((e) => {
-      if (e.dish && ["dessert", "fruit", "bakery"].includes(e.dish.category)) {
+      if (
+        e.meal_period === "all_day" &&
+        e.dish &&
+        ["dessert", "fruit", "bakery"].includes(e.dish.category)
+      ) {
         return false;
       }
       const isMealExtra =
@@ -147,11 +158,15 @@ export default function MeniPage() {
     });
   }, [live.entries, activeTab, search]);
 
-  // All reported pult entries (dessert / fruit / bakery)
+  // All reported pult entries (all_day dessert / fruit / bakery)
   const pultEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return live.entries.filter((e) => {
-      if (!e.dish || !["dessert", "fruit", "bakery"].includes(e.dish.category)) {
+      if (
+        e.meal_period !== "all_day" ||
+        !e.dish ||
+        !["dessert", "fruit", "bakery"].includes(e.dish.category)
+      ) {
         return false;
       }
       if (!q) return true;
@@ -485,13 +500,28 @@ export default function MeniPage() {
         })}
       </div>
 
-      {/* Subtle status notice when viewing closed / past / future period */}
-      {tabPermission && !tabPermission.allowed && (
+      {/* Active Orders status bar OR closed/past/future notice */}
+      {activeTab === "orders" &&
+      tabPermission?.allowed &&
+      live.schedule?.orders.current ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3.5 py-2.5 text-xs text-[var(--brand-fg)]">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: "var(--brand-fg)" }}
+            />
+            Narudžbe su trenutno otvorene
+          </span>
+          <span className="font-mono-num text-[11px]">
+            do {live.schedule.orders.current.end}
+          </span>
+        </div>
+      ) : tabPermission && !tabPermission.allowed ? (
         <div className="flex items-center gap-2 text-xs text-[var(--fg-muted)]">
           <IconLock className="h-3.5 w-3.5 shrink-0 text-[var(--fg-subtle)]" />
           <span>{tabPermission.reason}</span>
         </div>
-      )}
+      ) : null}
 
       {/* Search bar */}
       <div className="relative">
@@ -564,9 +594,40 @@ export default function MeniPage() {
             ) : (
               <p className="border-t border-[var(--border)] pt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
                 {activeTab === "orders"
-                  ? "Još nema prijava jela po narudžbi za danas."
+                  ? "Još nitko nije prijavio status pojedinog jela po narudžbi za danas."
                   : "Službeni SCVZ meni za ovaj termin još nije objavljen. Kad krene termin, studenti u menzi mogu dodati što se stvarno poslužuje."}
               </p>
+            )}
+
+            {/* Permanent order catalog preview on the Orders tab */}
+            {activeTab === "orders" && live.orderCatalog.length > 0 && (
+              <div className="mt-5 space-y-3 border-t border-[var(--border)] pt-4">
+                <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Stalna ponuda narudžbi (08–10:45 · 15–17:30 · 20–21)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {live.orderCatalog
+                    .filter((d) =>
+                      search.trim()
+                        ? d.name.toLowerCase().includes(search.trim().toLowerCase())
+                        : true
+                    )
+                    .map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        disabled={!canConfirmTab}
+                        onClick={() => {
+                          setSelectedOrderDishId(d.id);
+                          setOrderSheetOpen(true);
+                        }}
+                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:cursor-default disabled:opacity-75"
+                      >
+                        {d.name}
+                      </button>
+                    ))}
+                </div>
+              </div>
             )}
           </section>
 

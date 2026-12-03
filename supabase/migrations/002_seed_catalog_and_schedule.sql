@@ -23,7 +23,7 @@ values
     '08:00',
     '22:00',
     '[
-      {"key": "breakfast", "label": "Doručak & narudžbe", "start": "08:00", "end": "10:30", "is_orders": true, "meal_period": "breakfast"},
+      {"key": "breakfast", "label": "Doručak & narudžbe", "start": "08:00", "end": "10:45", "is_orders": true, "meal_period": "breakfast"},
       {"key": "lunch", "label": "Ručak", "start": "11:00", "end": "15:00", "is_orders": false, "meal_period": "lunch"},
       {"key": "orders_afternoon", "label": "Jela po narudžbi", "start": "15:00", "end": "17:30", "is_orders": true, "meal_period": "orders"},
       {"key": "dinner", "label": "Večera", "start": "18:00", "end": "20:00", "is_orders": false, "meal_period": "dinner"},
@@ -36,7 +36,7 @@ values
     '09:00',
     '22:00',
     '[
-      {"key": "breakfast", "label": "Doručak & narudžbe", "start": "09:00", "end": "10:30", "is_orders": true, "meal_period": "breakfast"},
+      {"key": "breakfast", "label": "Doručak & narudžbe", "start": "09:00", "end": "10:45", "is_orders": true, "meal_period": "breakfast"},
       {"key": "lunch", "label": "Ručak", "start": "11:00", "end": "15:00", "is_orders": false, "meal_period": "lunch"},
       {"key": "orders_afternoon", "label": "Jela po narudžbi", "start": "15:00", "end": "17:30", "is_orders": true, "meal_period": "orders"},
       {"key": "dinner", "label": "Večera", "start": "18:00", "end": "20:00", "is_orders": false, "meal_period": "dinner"},

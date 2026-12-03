@@ -70,22 +70,21 @@ export default function HomePage() {
 
   const pultEntries = live.entries.filter(
     (e) =>
+      e.meal_period === "all_day" &&
       e.dish &&
       ["dessert", "fruit", "bakery"].includes(e.dish.category) &&
       e.availability_status !== "unconfirmed"
   );
 
-  // Active meal entries (including crowdsourced confirmed dishes bound to the active meal)
+  // Active meal entries (including official desserts & confirmed crowdsourced dishes bound to the active meal)
   const activeMealPeriod = schedule?.defaultMealTab ?? "lunch";
   const activeMealEntries = live.entries
     .filter((e) => {
-      if (e.dish && ["dessert", "fruit", "bakery"].includes(e.dish.category)) {
-        return false;
-      }
+      if (e.meal_period === "all_day") return false;
       if (e.availability_status === "unconfirmed") return false;
       return e.meal_period === activeMealPeriod;
     })
-    .slice(0, 6);
+    .slice(0, 8);
 
   // Day progress for timeline bar (when open)
   const timelinePct = (() => {
@@ -365,25 +364,48 @@ export default function HomePage() {
                   <span>{schedule.closeTime}</span>
                 </div>
 
-                {/* Subtle orders bar if orders are open or coming up */}
+                {/* Clear Orders status bar inside Hero */}
                 {schedule.orders.active && schedule.orders.current ? (
-                  <p className="mt-2.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-muted)]">
-                    <span className="font-semibold text-[var(--brand-fg)]">
-                      Narudžbe otvorene
-                    </span>{" "}
-                    do{" "}
-                    <span className="font-mono-num text-[var(--fg)]">
-                      {schedule.orders.current.end}
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-2 font-medium text-[var(--brand-fg)]">
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: "var(--brand-fg)" }}
+                      />
+                      <span>
+                        Narudžbe otvorene{" "}
+                        <span className="font-mono-num">
+                          · do {schedule.orders.current.end}
+                        </span>
+                      </span>
                     </span>
-                  </p>
+                    <Link
+                      href="/meni?tab=orders"
+                      className="shrink-0 font-mono-num text-[11px] text-[var(--brand-fg)] hover:underline"
+                    >
+                      Otvori ›
+                    </Link>
+                  </div>
                 ) : schedule.orders.next ? (
-                  <p className="mt-2.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-subtle)]">
-                    Sljedeće narudžbe:{" "}
-                    <span className="font-mono-num text-[var(--fg-muted)]">
-                      {schedule.orders.next.start}–{schedule.orders.next.end}
+                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-subtle)]">
+                    <span>
+                      Sljedeće narudžbe:{" "}
+                      <span className="font-mono-num text-[var(--fg-muted)]">
+                        {schedule.orders.next.start}–{schedule.orders.next.end}
+                      </span>
                     </span>
+                    <Link
+                      href="/meni?tab=orders"
+                      className="shrink-0 font-mono-num text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                    >
+                      Narudžbe ›
+                    </Link>
+                  </div>
+                ) : (
+                  <p className="mt-2.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-subtle)]">
+                    Narudžbe za danas su završene.
                   </p>
-                ) : null}
+                )}
               </div>
 
               {/* Split 2-column Queue Board */}

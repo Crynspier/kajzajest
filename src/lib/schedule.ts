@@ -97,7 +97,7 @@ export const DEFAULT_SCHEDULE_RULES: ScheduleRuleRow[] = [
         key: "orders_morning",
         label: "Narudžbe (doručak)",
         start: "08:00",
-        end: "10:30",
+        end: "10:45",
         is_orders: true,
         meal_period: "orders",
       },
@@ -155,7 +155,7 @@ export const DEFAULT_SCHEDULE_RULES: ScheduleRuleRow[] = [
         key: "orders_morning",
         label: "Narudžbe (doručak)",
         start: "09:00",
-        end: "10:30",
+        end: "10:45",
         is_orders: true,
         meal_period: "orders",
       },
@@ -245,6 +245,13 @@ function splitAndNormalizeWindows(
 ): { mealWindows: ScheduleWindow[]; orderWindows: ScheduleWindow[] } {
   const orderWindows = rawWindows
     .filter((w) => w.is_orders || w.meal_period === "orders")
+    .map((w) => {
+      // Normalize legacy 10:30 morning order window to official SCVZ 10:45 cutoff
+      if (toMinutes(w.start) <= 9 * 60 && w.end === "10:30") {
+        return { ...w, end: "10:45", label: "Narudžbe (doručak)", meal_period: "orders" as MealPeriod };
+      }
+      return w;
+    })
     .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
 
   const CLEAN_MEAL_LABELS: Record<string, string> = {

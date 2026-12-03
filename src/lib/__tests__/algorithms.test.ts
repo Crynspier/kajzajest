@@ -178,6 +178,24 @@ describe("Zagreb schedule resolution & active-window confirmation lock", () => {
     assert.equal(canConfirmMealPeriod(status, "2026-12-02", "dinner").state, "future_window");
     assert.equal(canConfirmMealPeriod(status, "2026-12-04", "lunch").state, "future_day");
 
+    // At 10:35 Zagreb (09:35 UTC): breakfast + morning orders are BOTH active until 10:45
+    const morning = resolveScheduleStatus(
+      DEFAULT_SCHEDULE_RULES,
+      new Date("2026-12-02T09:35:00Z")
+    );
+    assert.equal(morning.activeWindow?.meal_period, "breakfast");
+    assert.equal(morning.orders.active, true);
+    assert.equal(morning.orders.current?.end, "10:45");
+    assert.equal(canConfirmMealPeriod(morning, "2026-12-02", "orders").allowed, true);
+
+    // At 10:46 Zagreb (09:46 UTC): morning orders just closed; next at 15:00
+    const afterMorningOrders = resolveScheduleStatus(
+      DEFAULT_SCHEDULE_RULES,
+      new Date("2026-12-02T09:46:00Z")
+    );
+    assert.equal(afterMorningOrders.orders.active, false);
+    assert.equal(afterMorningOrders.orders.next?.start, "15:00");
+
     // At 12:30 Zagreb (11:30 UTC): lunch is active, orders NOT active yet (next at 15:00)
     const noon = resolveScheduleStatus(
       DEFAULT_SCHEDULE_RULES,

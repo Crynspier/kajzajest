@@ -123,12 +123,17 @@ export async function GET() {
       histMap.get("line_1") ?? 1,
       false
     );
-    const line2State = computeLiveCrowdState(
+    const rawLine2State = computeLiveCrowdState(
       reports.filter((r) => r.line_code === "line_2"),
       now,
       histMap.get("line_2") ?? 0,
       true
     );
+    // When no live reports exist for Line 2 during an active order window, show "orders" instead of falsely "closed"
+    const line2State =
+      !rawLine2State.is_live && schedule.orders.active
+        ? { ...rawLine2State, line_2_mode: "orders" as const }
+        : rawLine2State;
 
     const weekEntries = weekEntriesRes.data ?? [];
     const weekMenuChanges = changesRes.error ? [] : (changesRes.data ?? []);
