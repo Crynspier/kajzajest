@@ -18,7 +18,7 @@ import {
 import { _resetRateLimitsForTest, checkRateLimit } from "../server/rateLimit";
 
 describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
-  it("grants full weight inside menza radius (<= 140m)", () => {
+  it("grants full weight inside menza radius (<= 50m)", () => {
     const res = classifyGpsZone(MENZA_COORDS.lat, MENZA_COORDS.lng, 18);
     assert.equal(res.allowed, true);
     if (res.allowed) {
@@ -27,9 +27,9 @@ describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
     }
   });
 
-  it("grants soft weight (0.5x) inside studentski dom ring (140m..380m)", () => {
-    // ~240m north of menza
-    const res = classifyGpsZone(MENZA_COORDS.lat + 0.0022, MENZA_COORDS.lng, 25);
+  it("grants soft weight (0.5x) inside studentski dom ring (50m..200m)", () => {
+    // ~110m north of menza (dorm room)
+    const res = classifyGpsZone(MENZA_COORDS.lat + 0.001, MENZA_COORDS.lng, 25);
     assert.equal(res.allowed, true);
     if (res.allowed) {
       assert.equal(res.zone, "dom");
@@ -37,17 +37,17 @@ describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
     }
   });
 
-  it("strictly blocks users outside campus (> 380m)", () => {
-    // FOI center Varaždin (~900m away)
-    const res = classifyGpsZone(46.3077, 16.3381, 20);
+  it("strictly blocks users outside campus (> 200m)", () => {
+    // ~245m north of menza (beyond 200m perimeter)
+    const res = classifyGpsZone(MENZA_COORDS.lat + 0.0022, MENZA_COORDS.lng, 20);
     assert.equal(res.allowed, false);
     if (!res.allowed) {
       assert.equal(res.reason, "outside_campus");
     }
   });
 
-  it("blocks overly inaccurate GPS readings (> 250m accuracy)", () => {
-    const res = classifyGpsZone(MENZA_COORDS.lat, MENZA_COORDS.lng, 450);
+  it("blocks overly inaccurate GPS readings (> 150m accuracy)", () => {
+    const res = classifyGpsZone(MENZA_COORDS.lat, MENZA_COORDS.lng, 220);
     assert.equal(res.allowed, false);
     if (!res.allowed) {
       assert.equal(res.reason, "accuracy_too_low");

@@ -429,7 +429,7 @@ export default function MeniPage() {
           </h1>
           <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
             {displayedDate}{" "}
-            <span className="font-mono-num text-xs text-[var(--fg-subtle)]">
+            <span className="inline-block whitespace-nowrap font-mono-num text-xs text-[var(--fg-subtle)]">
               · {activeTabMeta.hours}
             </span>
           </p>
@@ -599,34 +599,53 @@ export default function MeniPage() {
               </p>
             )}
 
-            {/* Permanent order catalog preview on the Orders tab */}
+            {/* Permanent order catalog preview on the Orders tab (split Morning vs Hot) */}
             {activeTab === "orders" && live.orderCatalog.length > 0 && (
-              <div className="mt-5 space-y-3 border-t border-[var(--border)] pt-4">
-                <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                  Stalna ponuda narudžbi (08–10:45 · 15–17:30 · 20–21)
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {live.orderCatalog
-                    .filter((d) =>
-                      search.trim()
+              <div className="mt-5 space-y-4 border-t border-[var(--border)] pt-4">
+                {(
+                  [
+                    {
+                      cat: "order_morning",
+                      title: "Jutarnje · 08–10:45",
+                    },
+                    {
+                      cat: "order_hot",
+                      title: "Topla jela · 15–17:30 · 20–21",
+                    },
+                  ] as const
+                ).map((group) => {
+                  const items = live.orderCatalog.filter(
+                    (d) =>
+                      d.category === group.cat &&
+                      (search.trim()
                         ? d.name.toLowerCase().includes(search.trim().toLowerCase())
-                        : true
-                    )
-                    .map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        disabled={!canConfirmTab}
-                        onClick={() => {
-                          setSelectedOrderDishId(d.id);
-                          setOrderSheetOpen(true);
-                        }}
-                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:cursor-default disabled:opacity-75"
-                      >
-                        {d.name}
-                      </button>
-                    ))}
-                </div>
+                        : true)
+                  );
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={group.cat} className="space-y-2">
+                      <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                        {group.title}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {items.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            disabled={!canConfirmTab}
+                            onClick={() => {
+                              setSelectedOrderDishId(d.id);
+                              setOrderSheetOpen(true);
+                            }}
+                            className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:cursor-default disabled:opacity-75"
+                          >
+                            {d.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

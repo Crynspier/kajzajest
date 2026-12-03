@@ -42,7 +42,7 @@ export default function InfoPage() {
             GPS provjera
           </span>
           <span className="text-sm leading-relaxed text-[var(--fg-muted)]">
-            Prijave iz same menze (≤ 140 m) nose punu težinu, a iz kruga studentskog doma (140–380 m) meku težinu. Lokacija se ne prikazuje javno.
+            Prijave iz same menze (≤ 50 m) nose punu težinu, a iz kruga studentskog doma (50–200 m) meku težinu. Lokacija se ne prikazuje javno.
           </span>
         </div>
 
