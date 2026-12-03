@@ -1,48 +1,70 @@
 "use client";
 
-import {
-  AlertCircle,
-  ArrowRight,
-  Clock,
-  MapPin,
-  Palette,
-  RefreshCw,
-  Share2,
-  Sparkles,
-} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useApp } from "@/components/AppProvider";
+import { type DailyMenuEntry, useApp } from "@/components/AppProvider";
+import { BottomSheet } from "@/components/BottomSheet";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CrowdCard } from "@/components/CrowdCard";
 import { DishRow } from "@/components/DishRow";
+import {
+  IconCheck,
+  IconMoon,
+  IconPin,
+  IconRefresh,
+  IconShare,
+  IconSun,
+  IconUndo,
+  IconX,
+} from "@/components/Icons";
 import { InstallBanner } from "@/components/InstallBanner";
-import { ThemePicker } from "@/components/ThemePicker";
 import { LINE_2_MODES, QUEUE_STAGES, type QueueStage } from "@/lib/constants";
+import { SURFACE_TONES } from "@/lib/themes";
 
-function formatCountdown(mins: number | null): string {
-  if (mins === null) return "";
-  if (mins < 60) return `${mins} min`;
+function formatCountdownClock(mins: number | null): string {
+  if (mins === null) return "--:--";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return m > 0 ? `${h} h ${m} min` : `${h} h`;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+const MEAL_HEADINGS: Record<string, string> = {
+  breakfast: "Aktualni doručak",
+  lunch: "Aktualni ručak",
+  dinner: "Aktualna večera",
+  orders: "Jela po narudžbi",
+};
 
 export default function HomePage() {
   const {
     live,
     refreshLive,
     checkInNow,
+    getGpsPosition,
+    getTurnstileToken,
     devSimulateGps,
     setDevSimulateGps,
     canDevSimulate,
     toast,
+    themePrefs,
+    updateThemePrefs,
   } = useApp();
+
   const [refreshing, setRefreshing] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
-  const [showThemeDrawer, setShowThemeDrawer] = useState(false);
+  const [activePultEntry, setActivePultEntry] = useState<DailyMenuEntry | null>(
+    null
+  );
+  const [pultBusy, setPultBusy] = useState(false);
 
+  const isLight = SURFACE_TONES[themePrefs.surfaceTone]?.mode === "light";
   const schedule = live.schedule;
+  const isOpen = Boolean(schedule?.isOpen);
   const line1 = live.lines.line_1;
   const line2 = live.lines.line_2;
 
@@ -53,13 +75,37 @@ export default function HomePage() {
       e.availability_status !== "unconfirmed"
   );
 
+  // Active meal entries (including crowdsourced confirmed dishes bound to the active meal)
+  const activeMealPeriod = schedule?.defaultMealTab ?? "lunch";
   const activeMealEntries = live.entries
     .filter((e) => {
-      if (!schedule) return true;
-      if (schedule.defaultMealTab === "orders") return e.meal_period === "orders";
-      return e.meal_period === schedule.defaultMealTab;
+      if (e.dish && ["dessert", "fruit", "bakery"].includes(e.dish.category)) {
+        return false;
+      }
+      if (e.availability_status === "unconfirmed") return false;
+      return e.meal_period === activeMealPeriod;
     })
-    .slice(0, 5);
+    .slice(0, 6);
+
+  // Day progress for timeline bar (when open)
+  const timelinePct = (() => {
+    if (!schedule || !schedule.isOpen) return 0;
+    const start = toMinutes(schedule.openTime);
+    const end = toMinutes(schedule.closeTime);
+    const now = toMinutes(schedule.zagrebTime);
+    if (end <= start) return 0;
+    return Math.min(100, Math.max(2, Math.round(((now - start) / (end - start)) * 100)));
+  })();
+
+  const mealWindows =
+    schedule?.allWindows.filter((w) => !w.is_orders) ?? [];
+
+  function toggleDayNight() {
+    updateThemePrefs({
+      ...themePrefs,
+      surfaceTone: isLight ? "charcoal" : "paper",
+    });
+  }
 
   async function handleShare() {
     const l1Stage = (line1?.current_stage ?? 1) as QueueStage;
@@ -74,9 +120,11 @@ export default function HomePage() {
       .slice(0, 4);
 
     const lines = [
-      `Kajzajest • Menza VŽ (${schedule?.zagrebTime ?? "sada"}):`,
-      `• Red 1: ${l1Meta.label} (${l1Meta.waitText})`,
-      `• Red 2: ${LINE_2_MODES[l2Mode].label}`,
+      `Kajzajest · Menza VŽ (${schedule?.zagrebTime ?? "sada"}):`,
+      isOpen
+        ? `• Red 1: ${l1Meta.label} (${l1Meta.waitText})`
+        : `• Zatvoreno (otvara se u ${schedule?.openTime ?? "08:00"})`,
+      isOpen ? `• Red 2: ${LINE_2_MODES[l2Mode].label}` : null,
       extras.length > 0 ? `• Na pultu: ${extras.join(", ")}` : null,
       soldOut.length > 0 ? `• Nestalo: ${soldOut.join(", ")}` : null,
       typeof window !== "undefined" ? window.location.origin : "",
@@ -88,10 +136,10 @@ export default function HomePage() {
         await navigator.share({ title: "Kajzajest", text });
       } else {
         await navigator.clipboard.writeText(text);
-        toast("Sažetak kopiran za WhatsApp / Discord!", "success");
+        toast("Sažetak kopiran za WhatsApp ili Discord.", "success");
       }
     } catch {
-      // User dismissed share sheet
+      // User dismissed native share sheet
     }
   }
 
@@ -99,310 +147,556 @@ export default function HomePage() {
     if (refreshing) return;
     setRefreshing(true);
     await refreshLive({ includeMe: false, force: false });
-    window.setTimeout(() => setRefreshing(false), 600);
+    window.setTimeout(() => setRefreshing(false), 550);
   }
 
+  async function votePult(
+    entry: DailyMenuEntry,
+    vote: "available" | "low" | "sold_out"
+  ) {
+    if (pultBusy) return;
+    setPultBusy(true);
+    try {
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
+      const res = await fetch("/api/menu/vote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entry_id: entry.id,
+          vote,
+          ...gps,
+          turnstileToken,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error ?? "Potvrda nije spremljena.", "error");
+        return;
+      }
+      toast(data.message ?? "Stanje pulta ažurirano.", "success");
+      setActivePultEntry(null);
+      await refreshLive();
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : "Potrebna je GPS lokacija.",
+        "error"
+      );
+    } finally {
+      setPultBusy(false);
+    }
+  }
+
+  async function withdrawPultVote(entry: DailyMenuEntry) {
+    if (pultBusy) return;
+    setPultBusy(true);
+    try {
+      const res = await fetch("/api/menu/vote", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entry_id: entry.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error ?? "Povlačenje nije uspjelo.", "error");
+        return;
+      }
+      toast(data.message ?? "Potvrda povučena.", "info");
+      setActivePultEntry(null);
+      await refreshLive();
+    } finally {
+      setPultBusy(false);
+    }
+  }
+
+  const activePultUserVote = activePultEntry
+    ? live.userVotes[activePultEntry.id]
+    : undefined;
+  const pultCanVote = live.mealPermissions.all_day?.allowed ?? false;
+
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-4">
-      {/* Top Header */}
-      <header className="flex items-center justify-between gap-2">
+    <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:gap-7 md:px-6 md:pt-7">
+      {/* Clean Mobile Header (logo + Kajzajest only; desktop uses DesktopTopNav) */}
+      <header className="flex items-center justify-between gap-2 md:hidden">
         <div className="flex items-center gap-2.5">
-          <BrandLogo className="h-9 w-9 shrink-0" />
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-white">
-              Kajzajest
-            </h1>
-            <p className="text-[11px] text-zinc-500">
-              Menza Varaždin • Julija Merlića 9
-            </p>
-          </div>
+          <BrandLogo className="h-8 w-8 shrink-0" />
+          <h1 className="font-display text-lg font-bold leading-none text-[var(--fg)]">
+            Kajzajest
+          </h1>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setShowThemeDrawer((v) => !v)}
-            aria-label="Boje i tema"
-            className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
-              showThemeDrawer
-                ? "accent-pill"
-                : "border-white/[0.08] bg-[#111114] text-zinc-300 hover:bg-[#1A1A20]"
-            }`}
+            onClick={toggleDayNight}
+            aria-label={isLight ? "Tamna tema" : "Svijetla tema"}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
           >
-            <Palette className="h-4 w-4" />
+            {isLight ? (
+              <IconMoon className="h-3.5 w-3.5" />
+            ) : (
+              <IconSun className="h-3.5 w-3.5" />
+            )}
           </button>
+
           <button
             type="button"
             onClick={handleRefresh}
-            aria-label="Osvježi"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#111114] text-zinc-300 transition hover:bg-[#1A1A20]"
+            aria-label="Osvježi podatke"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
           >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            <IconRefresh
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
           </button>
+
           <button
             type="button"
             onClick={handleShare}
-            aria-label="Podijeli stanje"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#111114] px-3 text-xs font-medium text-zinc-200 transition hover:bg-[#1A1A20]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-[11px] text-[var(--fg)] transition hover:border-[var(--brand-border)]"
           >
-            <Share2 className="h-3.5 w-3.5" />
-            Podijeli
+            <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
+            <span>Podijeli</span>
           </button>
         </div>
       </header>
 
-      {showThemeDrawer && <ThemePicker />}
+      {/* Desktop quick action bar */}
+      <div className="hidden items-baseline justify-between gap-4 md:flex">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
+            Stanje uživo
+          </h1>
+          <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
+            Studentski restoran Varaždin · redovi, pult i aktualni jelovnik
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
+          >
+            <IconRefresh
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
+            <span>Osvježi</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)]"
+          >
+            <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
+            <span>Podijeli</span>
+          </button>
+        </div>
+      </div>
 
       <InstallBanner />
 
-      {/* Setup notice if migrations or service key are not configured yet */}
-      {(live.needsMigration || !live.serviceConfigured) && !live.loading && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <div className="space-y-1">
-              <p className="font-semibold">Završetak Supabase povezivanja</p>
-              {live.needsMigration && (
-                <p className="text-amber-200/80">
-                  Pokreni SQL migracije iz <code className="font-mono">supabase/migrations/</code> u Supabase SQL Editoru.
-                </p>
-              )}
-              {!live.serviceConfigured && (
-                <p className="text-amber-200/80">
-                  Dodaj <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> u <code className="font-mono">.env.local</code> kako bi prijave gužve i glasovi radili.
-                </p>
-              )}
-            </div>
-          </div>
+      {/* Setup warning if DB migrations missing */}
+      {live.needsMigration && (
+        <div className="rounded-xl border border-[var(--q-med)]/40 bg-[var(--surface)] px-4 py-3 text-xs text-[var(--fg)]">
+          <p className="font-display font-bold">Baza još nije inicijalizirana</p>
+          <p className="mt-1 text-[var(--fg-muted)]">
+            Pokreni SQL migracije u Supabase SQL Editoru za tablice i početni katalog.
+          </p>
         </div>
       )}
 
-      {/* Local-only Dev GPS Simulator toggle */}
-      {canDevSimulate && (
-        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#121216] px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5 text-zinc-400">
-            <MapPin className="h-3.5 w-3.5 accent-text" />
-            Dev način: simuliraj GPS u menzi
-          </span>
-          <button
-            type="button"
-            onClick={() => setDevSimulateGps(!devSimulateGps)}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-              devSimulateGps
-                ? "accent-pill"
-                : "border border-white/10 bg-white/[0.06] text-zinc-400"
-            }`}
-          >
-            {devSimulateGps ? "UKLJUČENO" : "ISKLJUČENO"}
-          </button>
-        </div>
-      )}
+      {/* Main Responsive Grid: 1 col mobile, 2 cols desktop */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.06fr_0.94fr] md:items-start md:gap-8">
+        {/* LEFT COLUMN: Primary Hero Panel + GPS strip */}
+        <div className="flex flex-col gap-3">
+          {schedule && isOpen ? (
+            <section className="surface-card overflow-hidden">
+              {/* Live status header */}
+              <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-3.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: "var(--brand)",
+                      boxShadow: "0 0 0 3px var(--brand-soft)",
+                    }}
+                  />
+                  <span className="truncate font-display text-[15px] font-bold text-[var(--fg)]">
+                    {schedule.activeWindow?.label ?? "Otvoreno"} u tijeku
+                  </span>
+                </div>
+                <span className="shrink-0 font-mono-num text-[11px] text-[var(--fg-muted)]">
+                  {schedule.zagrebTime}
+                  {schedule.activeWindow ? ` · do ${schedule.activeWindow.end}` : ""}
+                </span>
+              </div>
 
-      {/* Live Schedule Status Strip (Continuous Meal + Orders Overlay) */}
-      {schedule && (
-        <div className="surface-card space-y-2.5 px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    schedule.isOpen ? "bg-emerald-400" : "bg-zinc-600"
+              {/* Day timeline */}
+              <div className="px-4 pb-3.5">
+                <div className="relative mb-1.5 h-1.5 rounded-full bg-[var(--border)]">
+                  <div
+                    className="h-full rounded-full opacity-75"
+                    style={{
+                      width: `${timelinePct}%`,
+                      backgroundColor: "var(--brand)",
+                    }}
+                  />
+                  <span
+                    className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface)] bg-[var(--fg)]"
+                    style={{ left: `${timelinePct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                  <span>{schedule.openTime}</span>
+                  {mealWindows.slice(1).map((w) => (
+                    <span
+                      key={w.key}
+                      className={
+                        schedule.activeWindow?.key === w.key
+                          ? "text-[var(--brand-fg)]"
+                          : ""
+                      }
+                    >
+                      {w.start} {w.label}
+                    </span>
+                  ))}
+                  <span>{schedule.closeTime}</span>
+                </div>
+
+                {/* Subtle orders bar if orders are open or coming up */}
+                {schedule.orders.active && schedule.orders.current ? (
+                  <p className="mt-2.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-muted)]">
+                    <span className="font-semibold text-[var(--brand-fg)]">
+                      Narudžbe otvorene
+                    </span>{" "}
+                    do{" "}
+                    <span className="font-mono-num text-[var(--fg)]">
+                      {schedule.orders.current.end}
+                    </span>
+                  </p>
+                ) : schedule.orders.next ? (
+                  <p className="mt-2.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--fg-subtle)]">
+                    Sljedeće narudžbe:{" "}
+                    <span className="font-mono-num text-[var(--fg-muted)]">
+                      {schedule.orders.next.start}–{schedule.orders.next.end}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Split 2-column Queue Board */}
+              <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)]">
+                <CrowdCard lineCode="line_1" state={line1} />
+                <CrowdCard lineCode="line_2" state={line2} />
+              </div>
+            </section>
+          ) : (
+            /* Calm Closed Hero — zero repetition, no active GPS nag */
+            <section className="surface-card overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[var(--fg-subtle)]" />
+                  <span className="font-display text-sm font-bold text-[var(--fg-muted)]">
+                    Menza je zatvorena
+                  </span>
+                </div>
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  {schedule?.zagrebTime ?? "--:--"}
+                </span>
+              </div>
+
+              <div className="border-t border-[var(--border)] px-4 py-4">
+                <div className="flex items-baseline justify-between gap-4">
+                  <div className="font-display text-4xl font-bold leading-none tabular text-[var(--fg)]">
+                    {schedule?.minutesUntilNext !== null &&
+                    schedule?.minutesUntilNext !== undefined
+                      ? formatCountdownClock(schedule.minutesUntilNext)
+                      : schedule?.openTime ?? "08:00"}
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-[var(--fg)]">
+                      {schedule?.nextWindow
+                        ? `Otvara se u ${schedule.nextWindow.start}`
+                        : `Radno vrijeme ${schedule?.openTime ?? "08:00"}–${schedule?.closeTime ?? "22:00"}`}
+                    </p>
+                    <p className="mt-0.5 font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                      {schedule?.nextWindow
+                        ? `Sljedeći termin · ${schedule.nextWindow.label}`
+                        : "Vidimo se sutra"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Clean 2x2 daily schedule */}
+                <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs">
+                  {mealWindows.map((w) => (
+                    <div
+                      key={w.key}
+                      className="flex items-baseline justify-between gap-2"
+                    >
+                      <span className="text-[var(--fg-muted)]">{w.label}</span>
+                      <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                        {w.start}–{w.end}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[var(--fg-muted)]">Narudžbe</span>
+                    <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                      3 termina
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Quiet inline GPS Check-in strip (ONLY shown when menza is open) */}
+          {isOpen && (
+            <div className="flex items-center justify-between gap-3 px-0.5 pt-0.5 text-xs">
+              <div className="flex min-w-0 items-center gap-2 text-[var(--fg-muted)]">
+                <IconPin
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    live.checkIn.active
+                      ? "text-[var(--brand-fg)]"
+                      : "text-[var(--fg-subtle)]"
                   }`}
                 />
-                <span className="text-sm font-semibold text-white">
-                  {schedule.activeWindow
-                    ? schedule.activeWindow.label
-                    : schedule.isOpen
-                      ? "Otvoreno"
-                      : "Zatvoreno"}
+                <span className="truncate">
+                  {live.checkIn.active
+                    ? `Potvrđeno · ${live.checkIn.zone === "menza" ? "U menzi" : "Zona doma"}`
+                    : "U menzi si ili u domu?"}
                 </span>
-                {schedule.activeWindow && (
-                  <span className="font-mono-num text-xs text-zinc-400">
-                    {schedule.activeWindow.start}–{schedule.activeWindow.end}
-                  </span>
-                )}
               </div>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
-                {schedule.activeWindow && schedule.minutesUntilCurrentEnds !== null ? (
-                  <>
-                    Još{" "}
-                    <span className="font-mono-num">
-                      {formatCountdown(schedule.minutesUntilCurrentEnds)}
-                    </span>
-                    {schedule.nextWindow
-                      ? ` • Idući obrok: ${schedule.nextWindow.label} (${schedule.nextWindow.start})`
-                      : ` • Zatvara u ${schedule.closeTime}`}
-                  </>
-                ) : schedule.nextWindow && schedule.minutesUntilNext !== null ? (
-                  <>
-                    Otvara se za{" "}
-                    <span className="font-mono-num">
-                      {formatCountdown(schedule.minutesUntilNext)}
-                    </span>{" "}
-                    ({schedule.nextWindow.label} u {schedule.nextWindow.start})
-                  </>
-                ) : (
-                  <>
-                    Radno vrijeme danas:{" "}
-                    <span className="font-mono-num">
-                      {schedule.openTime} – {schedule.closeTime}
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-            <span className="shrink-0 font-mono-num text-xs text-zinc-400">
-              <Clock className="mr-1 inline h-3 w-3" />
-              {schedule.zagrebTime}
-            </span>
-          </div>
-
-          {/* Orders availability pill */}
-          {schedule.isOpen && (
-            <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
-              {schedule.orders.active && schedule.orders.current ? (
-                <>
-                  <span className="accent-pill inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium">
-                    <span className="accent-bg h-1.5 w-1.5 rounded-full" />
-                    Narudžbe moguće (pizza i dr.)
-                  </span>
-                  <span className="font-mono-num text-zinc-300">
-                    do {schedule.orders.current.end} (još{" "}
-                    {formatCountdown(schedule.orders.minutesUntilEnd)})
-                  </span>
-                </>
-              ) : schedule.orders.next ? (
-                <>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2 py-0.5 text-zinc-400">
-                    Narudžbe trenutno nisu aktivne
-                  </span>
-                  <span className="font-mono-num text-zinc-400">
-                    od {schedule.orders.next.start}–{schedule.orders.next.end} (za{" "}
-                    {formatCountdown(schedule.orders.minutesUntilNext)})
-                  </span>
-                </>
-              ) : (
-                <span className="text-zinc-500">
-                  Narudžbe za danas su završene (zadnji termin bio do 21:00).
+              {live.checkIn.active ? (
+                <span className="shrink-0 font-mono-num text-[11px] text-[var(--brand-fg)]">
+                  ✓ Aktivno
                 </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={checkingIn}
+                  onClick={async () => {
+                    setCheckingIn(true);
+                    await checkInNow();
+                    setCheckingIn(false);
+                  }}
+                  className="accent-pill shrink-0 rounded-full px-3 py-1 font-mono-num text-[11px] transition hover:brightness-110 disabled:opacity-50"
+                >
+                  {checkingIn ? "Provjera..." : "Potvrdi GPS"}
+                </button>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Proactive GPS Check-in strip */}
-      {live.checkIn.active ? (
-        <div className="accent-pill flex items-center justify-between rounded-xl px-3.5 py-2 text-xs">
-          <span className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5" />
-            Check-in aktivan ({live.checkIn.zone === "menza" ? "U menzi" : "Zona doma"}) — prijave i ocjene otključane
-          </span>
-        </div>
-      ) : (
-        <div className="surface-card flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
-          <span className="flex items-center gap-1.5 text-zinc-400">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-            U menzi si ili u domu?
-          </span>
-          <button
-            type="button"
-            disabled={checkingIn}
-            onClick={async () => {
-              setCheckingIn(true);
-              await checkInNow();
-              setCheckingIn(false);
-            }}
-            className="accent-pill shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-50"
-          >
-            {checkingIn ? "Provjeravam..." : "Potvrdi GPS"}
-          </button>
-        </div>
-      )}
-
-      {/* Crowd Cards: Red 1 + Red 2 */}
-      <div className="space-y-3">
-        <CrowdCard lineCode="line_1" state={line1} />
-        <CrowdCard lineCode="line_2" state={line2} />
-      </div>
-
-      {/* Danas na pultu quick summary */}
-      <section className="surface-card p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 accent-text" />
-            <h2 className="text-sm font-semibold text-white">Danas na pultu</h2>
-          </div>
-          <Link
-            href="/meni#pult"
-            className="accent-text inline-flex items-center gap-1 text-xs font-medium hover:underline"
-          >
-            Prijavi kolač / voće
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        {pultEntries.length > 0 ? (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {pultEntries.map((entry) => (
-              <span
-                key={entry.id}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  entry.availability_status === "sold_out"
-                    ? "border-red-500/20 bg-red-500/10 text-zinc-500 line-through"
-                    : "border-white/10 bg-[#18181C] text-zinc-200"
+          {/* Dev-only GPS Simulator strip */}
+          {canDevSimulate && (
+            <div className="flex items-center justify-between border-t border-[var(--border)] pt-2.5 text-xs">
+              <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                DEV · Simulacija GPS (Menza VŽ)
+              </span>
+              <button
+                type="button"
+                onClick={() => setDevSimulateGps(!devSimulateGps)}
+                className={`rounded-full px-2.5 py-0.5 font-mono-num text-[11px] ${
+                  devSimulateGps
+                    ? "accent-pill"
+                    : "border border-[var(--border-strong)] text-[var(--fg-muted)]"
                 }`}
               >
-                {entry.dish?.name}
-                <span className="font-mono-num text-[10px] text-zinc-500">
-                  {entry.confidence_score}%
-                </span>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-2 text-xs text-zinc-500">
-            Još nitko danas nije javio koji su kolači, voće ili peciva na pultu.
-          </p>
-        )}
-      </section>
-
-      {/* Active meal preview */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-sm font-semibold text-white">
-            Aktualni meni
-          </h2>
-          <Link
-            href="/meni"
-            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-white"
-          >
-            Cijeli meni
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+                {devSimulateGps ? "UKLJUČENO" : "ISKLJUČENO"}
+              </button>
+            </div>
+          )}
         </div>
 
-        {activeMealEntries.length > 0 ? (
-          <div className="space-y-2">
-            {activeMealEntries.map((entry) => (
-              <DishRow
-                key={entry.id}
-                entry={entry}
-                userRating={live.userRatings[entry.id]}
-                userVote={live.userVotes[entry.id]}
-                permission={live.mealPermissions[entry.meal_period]}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="surface-card p-4 text-xs text-zinc-400">
-            Službeni meni za ovaj termin još nije objavljen na SCVZ stranici ili je menza u terminu narudžbi.{" "}
-            <Link href="/meni" className="accent-text underline">
-              Otvori Jela po narudžbi i pult →
-            </Link>
+        {/* RIGHT COLUMN: Hairline Sections (Pult + Aktualni meni) */}
+        <div className="flex flex-col gap-6">
+          {/* Danas na pultu — clickable confirmation chips, NO Sparkles, NO card box */}
+          <section className="hairline-section md:border-t-0 md:pt-0">
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-[var(--fg)]">
+                Na pultu danas
+              </h2>
+              <Link
+                href="/meni#pult"
+                className="font-mono-num text-[11px] text-[var(--brand-fg)] hover:underline"
+              >
+                + Dodaj stavku
+              </Link>
+            </div>
+
+            {pultEntries.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {pultEntries.map((entry) => {
+                  const isSoldOut = entry.availability_status === "sold_out";
+                  const myVote = live.userVotes[entry.id];
+                  const confirmedByMe = myVote === "available";
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => setActivePultEntry(entry)}
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] transition ${
+                        isSoldOut
+                          ? "border-[var(--border)] bg-transparent text-[var(--fg-subtle)] line-through"
+                          : confirmedByMe
+                            ? "accent-pill"
+                            : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                      }`}
+                    >
+                      <span>{entry.dish?.name}</span>
+                      <span
+                        className={`font-mono-num text-[11px] ${
+                          isSoldOut
+                            ? "text-[var(--q-red)] no-underline"
+                            : confirmedByMe
+                              ? "text-[var(--brand-fg)]"
+                              : "text-[var(--fg-subtle)]"
+                        }`}
+                      >
+                        {isSoldOut
+                          ? "nestalo"
+                          : `${confirmedByMe ? "✓ " : ""}${Math.max(1, entry.available_votes)}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--fg-muted)]">
+                {isOpen
+                  ? "Još nitko danas nije prijavio kolače, voće ili peciva."
+                  : `Prijave kolača, voća i peciva otvaraju se u ${schedule?.openTime ?? "08:00"}.`}
+              </p>
+            )}
+          </section>
+
+          {/* Aktualni meni — printed-menu hairline list */}
+          <section className="hairline-section">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-[var(--fg)]">
+                {isOpen
+                  ? MEAL_HEADINGS[activeMealPeriod] ?? "Aktualni meni"
+                  : "Današnji jelovnik"}
+              </h2>
+              <Link
+                href="/meni"
+                className="font-mono-num text-[11px] text-[var(--brand-fg)] hover:underline"
+              >
+                Cijeli tjedan →
+              </Link>
+            </div>
+
+            {activeMealEntries.length > 0 ? (
+              <div className="divide-y divide-[var(--border)]">
+                {activeMealEntries.map((entry) => (
+                  <DishRow
+                    key={entry.id}
+                    entry={entry}
+                    userRating={live.userRatings[entry.id]}
+                    userVote={live.userVotes[entry.id]}
+                    permission={live.mealPermissions[entry.meal_period]}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="pt-1 text-sm leading-relaxed text-[var(--fg-muted)]">
+                Službeni meni za ovaj termin još nije objavljen na SCVZ stranici.{" "}
+                <Link
+                  href="/meni"
+                  className="text-[var(--brand-fg)] underline underline-offset-2"
+                >
+                  Otvori jelovnik i pult
+                </Link>
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* Quick Bottom Sheet for Pult confirmation chips */}
+      <BottomSheet
+        open={Boolean(activePultEntry)}
+        onClose={() => setActivePultEntry(null)}
+        title={activePultEntry?.dish?.name ?? "Stavka na pultu"}
+        subtitle={
+          activePultEntry
+            ? `Potvrda na pultu · ${Math.max(1, activePultEntry.available_votes)} studenata javilo da ima`
+            : undefined
+        }
+      >
+        {activePultEntry && (
+          <div className="space-y-3">
+            {pultCanVote ? (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    disabled={pultBusy}
+                    onClick={() => votePult(activePultEntry, "available")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      activePultUserVote === "available"
+                        ? "accent-pill"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                    }`}
+                  >
+                    <IconCheck className="h-4 w-4 text-[var(--q-low)]" />
+                    <span>Ima (+1)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pultBusy}
+                    onClick={() => votePult(activePultEntry, "low")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      activePultUserVote === "low"
+                        ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-med)]"
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: "var(--q-med)" }}
+                    />
+                    <span>Pri kraju</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pultBusy}
+                    onClick={() => votePult(activePultEntry, "sold_out")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      activePultUserVote === "sold_out"
+                        ? "border-[var(--q-red)] bg-[var(--surface-raised)] text-[var(--q-red)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-red)]"
+                    }`}
+                  >
+                    <IconX className="h-4 w-4 text-[var(--q-red)]" />
+                    <span>Nestalo</span>
+                  </button>
+                </div>
+
+                {activePultUserVote && (
+                  <button
+                    type="button"
+                    disabled={pultBusy}
+                    onClick={() => withdrawPultVote(activePultEntry)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] py-2 text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)] disabled:opacity-50"
+                  >
+                    <IconUndo className="h-3.5 w-3.5" />
+                    <span>Povuci moju potvrdu</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-[var(--fg-muted)]">
+                Potvrđivanje stavki na pultu dostupno je dok je menza otvorena.
+              </p>
+            )}
           </div>
         )}
-      </section>
+      </BottomSheet>
     </main>
   );
 }

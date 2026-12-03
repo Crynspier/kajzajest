@@ -1,20 +1,17 @@
 "use client";
 
-import {
-  Check,
-  ExternalLink,
-  Flame,
-  Link2,
-  Lock,
-  LogOut,
-  Mail,
-  Shield,
-  UserCheck,
-} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Avatar } from "@/components/Avatar";
+import {
+  BrandDiscord,
+  BrandGoogle,
+  IconArrowUpRight,
+  IconCheck,
+  IconFlame,
+  IconLogout,
+} from "@/components/Icons";
 import { ThemePicker } from "@/components/ThemePicker";
 import { FACULTY_LABELS, type Faculty } from "@/lib/constants";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -60,7 +57,7 @@ interface PointEntry {
 const REASON_LABELS: Record<string, string> = {
   crowd_consensus: "Potvrđena prijava gužve",
   first_report_slot: "Prva prijava gužve (potvrđeno)",
-  first_dish_confirmed: "Prvi prijavio jelo/pult (potvrđeno)",
+  first_dish_confirmed: "Prvi prijavio jelo ili pult (potvrđeno)",
   dish_confirmed: "Potvrđen status jela",
   dish_rating: "Dnevna ocjena jela",
   daily_streak: "Dnevni niz",
@@ -74,15 +71,15 @@ export default function ProfilPage() {
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [recentPoints, setRecentPoints] = useState<PointEntry[]>([]);
 
-  // Form states
   const [displayName, setDisplayName] = useState("");
   const [handle, setHandle] = useState("");
   const [faculty, setFaculty] = useState<Faculty | "">("");
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [hideFacultyWhenAnon, setHideFacultyWhenAnon] = useState(false);
-  const [avatarSource, setAvatarSource] = useState<"google" | "discord" | "monogram">("monogram");
+  const [avatarSource, setAvatarSource] = useState<"google" | "discord" | "monogram">(
+    "monogram"
+  );
 
-  // Magic link state
   const [magicEmail, setMagicEmail] = useState("");
   const [sendingLink, setSendingLink] = useState(false);
 
@@ -112,7 +109,6 @@ export default function ProfilPage() {
   useEffect(() => {
     if (!authReady) return;
 
-    // Handle OAuth identity_already_exists seamlessly by signing into the existing permanent account
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const queryParams = new URLSearchParams(window.location.search);
     const errCode =
@@ -126,14 +122,13 @@ export default function ProfilPage() {
         "kajzajest_oauth_retried"
       );
 
-      // Clean URL hash/query
       window.history.replaceState({}, "", "/profil");
 
       if (pendingProvider && !alreadyRetried) {
         window.sessionStorage.setItem("kajzajest_oauth_retried", "1");
         const supabase = createSupabaseBrowserClient();
         toast(
-          "Račun već postoji — prijavljujem te na tvoj postojeći profil...",
+          "Račun već postoji. Prijavljujem te na tvoj postojeći profil...",
           "info"
         );
         supabase.auth.signInWithOAuth({
@@ -146,7 +141,7 @@ export default function ProfilPage() {
       window.sessionStorage.removeItem("kajzajest_pending_oauth");
       window.sessionStorage.removeItem("kajzajest_oauth_retried");
       toast(
-        "Taj Google/Discord račun već je povezan s postojećim profilom. Odjavi trenutni ili se prijavi direktno.",
+        "Taj račun je već povezan s postojećim profilom. Odjavi trenutni ili se prijavi direktno.",
         "error"
       );
     } else if (errCode) {
@@ -184,7 +179,7 @@ export default function ProfilPage() {
       setProfile(data.profile);
       setHandle(data.profile.handle);
       setDisplayName(data.profile.display_name ?? "");
-      toast("Postavke profila spremljene!", "success");
+      toast("Postavke profila spremljene.", "success");
     } finally {
       setSaving(false);
     }
@@ -202,9 +197,6 @@ export default function ProfilPage() {
       ((profile?.points_total ?? 0) > 0 || (profile?.reports_total ?? 0) > 0);
     const isLinkingSecondProvider = Boolean(user && !user.is_anonymous_auth);
 
-    // Use linkIdentity ONLY when upgrading an anonymous session that actually has saved progress,
-    // OR when a permanent user is adding a secondary OAuth provider (e.g. Discord on top of Google).
-    // For fresh anonymous guests with 0 points, signInWithOAuth works cleanly for BOTH new & returning users!
     if (hasAnonymousProgress || isLinkingSecondProvider) {
       const { error } = await supabase.auth.linkIdentity({
         provider,
@@ -225,7 +217,7 @@ export default function ProfilPage() {
     }
   }
 
-  async function sendMagicLink(e: React.FormEvent) {
+  async function sendEmailLogin(e: React.FormEvent) {
     e.preventDefault();
     if (!magicEmail.trim()) return;
     setSendingLink(true);
@@ -241,16 +233,18 @@ export default function ProfilPage() {
         );
         if (!error) {
           toast(
-            "Link za potvrdu poslan na email! Klikni ga da trajno spremiš svoj trenutni napredak.",
+            "Link za potvrdu poslan je na email. Klikni ga da trajno spremiš svoj napredak.",
             "success"
           );
           setMagicEmail("");
           return;
         }
-        // If this email already belongs to an existing permanent account, sign in with OTP
-        // so the user recovers all their saved progress seamlessly!
         const msg = error.message.toLowerCase();
-        if (msg.includes("already") || msg.includes("registered") || msg.includes("exists")) {
+        if (
+          msg.includes("already") ||
+          msg.includes("registered") ||
+          msg.includes("exists")
+        ) {
           const { error: otpErr } = await supabase.auth.signInWithOtp({
             email: magicEmail.trim(),
             options: { emailRedirectTo: redirectTo, captchaToken },
@@ -260,7 +254,7 @@ export default function ProfilPage() {
             return;
           }
           toast(
-            "Taj email već ima profil — poslali smo magic link za prijavu na tvoj postojeći račun (sav napredak je sačuvan)!",
+            "Taj email već ima profil. Poslali smo link za prijavu na postojeći račun.",
             "success"
           );
           setMagicEmail("");
@@ -278,7 +272,7 @@ export default function ProfilPage() {
         toast(error.message, "error");
         return;
       }
-      toast("Magic link poslan na email! Prijavom zadržavaš sav dosadašnji napredak.", "success");
+      toast("Link za prijavu poslan je na email.", "success");
       setMagicEmail("");
     } finally {
       setSendingLink(false);
@@ -309,24 +303,25 @@ export default function ProfilPage() {
 
   if (loading) {
     return (
-      <main className="flex flex-1 flex-col gap-3 px-4 pt-4">
-        <div className="h-28 animate-pulse rounded-2xl bg-[#111114]" />
-        <div className="h-56 animate-pulse rounded-2xl bg-[#111114]" />
+      <main className="flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-7">
+        <div className="h-24 animate-pulse rounded-2xl bg-[var(--surface)]" />
+        <div className="h-44 animate-pulse rounded-2xl bg-[var(--surface)]" />
       </main>
     );
   }
 
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-4">
-      <header className="flex items-center justify-between">
+    <main className="flex flex-1 flex-col gap-6 px-4 pt-4 md:px-6 md:pt-7">
+      {/* Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-white">
-            Moj profil
+          <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
+            Profil
           </h1>
-          <p className="text-xs text-zinc-500">
-            {user?.is_anonymous_auth
+          <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
+            {!user || user.is_anonymous_auth
               ? "Anonimna sesija na ovom uređaju"
-              : user?.email ?? "Trajni profil aktivan"}
+              : user.email ?? "Trajni račun aktivan"}
           </p>
         </div>
 
@@ -334,317 +329,334 @@ export default function ProfilPage() {
           {profile?.role === "admin" && (
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300"
+              className="rounded-full border border-[var(--q-med)]/40 px-3 py-1 font-mono-num text-xs text-[var(--q-med)]"
             >
-              <Shield className="h-3.5 w-3.5" />
               Admin
             </Link>
           )}
           {profile && (
             <Link
               href={`/u/${profile.handle}`}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#141418] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] px-3 py-1 font-mono-num text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
             >
-              Javni prikaz
-              <ExternalLink className="h-3 w-3" />
+              <span>Javni prikaz</span>
+              <IconArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           )}
         </div>
       </header>
 
-      {/* Profile Overview & Level Card */}
-      {profile && (
-        <section className="surface-card p-4">
-          <div className="flex items-center gap-3.5">
-            <Avatar
-              name={previewName}
-              imageUrl={previewAvatarUrl}
-              isAnonymous={isAnonymous}
-              size="lg"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h2 className="truncate text-base font-semibold text-white">
-                  {previewName}
-                </h2>
+      {/* Two-column on desktop */}
+      <div className="grid grid-cols-1 gap-7 md:grid-cols-2 md:items-start md:gap-8">
+        {/* LEFT: Identity + Stats + Theme */}
+        <div className="space-y-6">
+          {profile && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-3.5">
+                <Avatar
+                  name={previewName}
+                  imageUrl={previewAvatarUrl}
+                  isAnonymous={isAnonymous}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display text-xl font-bold leading-snug text-[var(--fg)]">
+                    {previewName}
+                  </h2>
+                  <p className="mt-0.5 font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                    Razina {profile.level.level} · {profile.level.title}
+                    {isAnonymous ? " · Anonimno" : ""}
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
+                    <div
+                      className="accent-bg h-full rounded-full"
+                      style={{ width: `${profile.level.progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean 3-column stat ledger */}
+              <div className="grid grid-cols-3 border-y border-[var(--border)] py-3.5">
+                <div>
+                  <p className="font-display text-2xl font-bold tabular text-[var(--fg)]">
+                    {profile.points_week}
+                  </p>
+                  <p className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                    Ovaj tjedan
+                  </p>
+                </div>
+                <div>
+                  <p className="font-display text-2xl font-bold tabular text-[var(--fg)]">
+                    {profile.points_total}
+                  </p>
+                  <p className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                    Ukupno bodova
+                  </p>
+                </div>
+                <div>
+                  <p className="inline-flex items-center gap-1 font-display text-2xl font-bold tabular text-[var(--q-med)]">
+                    <IconFlame className="h-4 w-4" />
+                    {profile.streak_days}d
+                  </p>
+                  <p className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                    Niz dana
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Theme & Accent Picker */}
+          <ThemePicker />
+
+          {/* Account linking with real Google & Discord marks */}
+          <section className="hairline-section space-y-3">
+            <h2 className="font-display text-base font-bold text-[var(--fg)]">
+              Sačuvaj bodove i račun
+            </h2>
+            <p className="text-xs leading-relaxed text-[var(--fg-muted)]">
+              Poveži Google, Discord ili email da bodovi ostanu na svim uređajima i otključaš dodavanje novih jela i pulta.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => connectOAuth("google")}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                  providers.has("google")
+                    ? "accent-pill"
+                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                }`}
+              >
+                {providers.has("google") ? (
+                  <IconCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <BrandGoogle className="h-4 w-4" />
+                )}
+                <span>{providers.has("google") ? "Google povezan" : "Google"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => connectOAuth("discord")}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                  providers.has("discord")
+                    ? "accent-pill"
+                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                }`}
+              >
+                {providers.has("discord") ? (
+                  <IconCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <BrandDiscord className="h-4 w-4" />
+                )}
+                <span>{providers.has("discord") ? "Discord povezan" : "Discord"}</span>
+              </button>
+            </div>
+
+            <form onSubmit={sendEmailLogin} className="flex gap-2">
+              <input
+                type="email"
+                value={magicEmail}
+                onChange={(e) => setMagicEmail(e.target.value)}
+                placeholder="Prijava linkom na email (bez lozinke)"
+                className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--brand)] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={sendingLink || !magicEmail.includes("@")}
+                className="shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:opacity-40"
+              >
+                Pošalji
+              </button>
+            </form>
+          </section>
+        </div>
+
+        {/* RIGHT: Privacy, Nickname & Recent Activity */}
+        <div className="space-y-6">
+          {profile && (
+            <form
+              onSubmit={saveProfile}
+              className="hairline-section space-y-4 md:border-t-0 md:pt-0"
+            >
+              <h2 className="font-display text-base font-bold text-[var(--fg)]">
+                Privatnost i nadimak
+              </h2>
+
+              <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                <label className="flex cursor-pointer items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-bold text-[var(--fg)]">
+                      Anonimni način
+                    </p>
+                    <p className="text-xs text-[var(--fg-muted)]">
+                      Skriva ime i sliku na ljestvici, statistika ostaje javna.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isAnonymous}
+                    onChange={(e) => setIsAnonymous(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--brand)]"
+                  />
+                </label>
+
                 {isAnonymous && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-zinc-400">
-                    <Lock className="h-2.5 w-2.5" />
-                    Anonimno
-                  </span>
+                  <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
+                    <span className="text-xs text-[var(--fg-muted)]">
+                      Sakrij i fakultet dok sam anoniman
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={hideFacultyWhenAnon}
+                      onChange={(e) => setHideFacultyWhenAnon(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--brand)]"
+                    />
+                  </label>
                 )}
               </div>
-              <p className="text-xs text-zinc-400">
-                Razina {profile.level.level} • {profile.level.title}
-              </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-                <div
-                  className="accent-bg h-full rounded-full"
-                  style={{ width: `${profile.level.progressPct}%` }}
-                />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                    Javni nadimak
+                  </span>
+                  <input
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    maxLength={32}
+                    placeholder="Npr. Marko VŽ"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--brand)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                    Profilni link
+                  </span>
+                  <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                    <span className="mr-1 font-mono-num text-xs text-[var(--fg-subtle)]">
+                      /u/
+                    </span>
+                    <input
+                      type="text"
+                      value={handle}
+                      onChange={(e) => setHandle(e.target.value)}
+                      maxLength={24}
+                      placeholder="marko_vz"
+                      className="w-full bg-transparent font-mono-num text-sm text-[var(--fg)] focus:outline-none"
+                    />
+                  </div>
+                </label>
               </div>
-            </div>
-          </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3.5 text-center">
-            <div>
-              <p className="font-mono-num text-base font-semibold text-white">
-                {profile.points_week}
-              </p>
-              <p className="text-[11px] text-zinc-500">Ovaj tjedan</p>
-            </div>
-            <div>
-              <p className="font-mono-num text-base font-semibold text-white">
-                {profile.points_total}
-              </p>
-              <p className="text-[11px] text-zinc-500">Ukupno bodova</p>
-            </div>
-            <div>
-              <p className="inline-flex items-center justify-center gap-1 font-mono-num text-base font-semibold text-amber-300">
-                <Flame className="h-4 w-4" />
-                {profile.streak_days}d
-              </p>
-              <p className="text-[11px] text-zinc-500">Niz dana</p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Custom Accent & Surface Theme Picker */}
-      <ThemePicker />
-
-      {/* Permanent Profile & Multi-Provider Linking (Option C) */}
-      <section className="surface-card space-y-3 p-4">
-        <div className="flex items-center gap-2">
-          <Link2 className="h-4 w-4 accent-text" />
-          <h2 className="text-sm font-semibold text-white">
-            Trajni profil i povezivanje računa
-          </h2>
-        </div>
-        <p className="text-xs text-zinc-400">
-          Poveži Google, Discord ili email kako bi trajno sačuvao bodove na svim uređajima i preuzeo profilnu sliku (možeš povezati i oba pa birati sliku).
-        </p>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => connectOAuth("google")}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-              providers.has("google")
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                : "border-white/12 bg-[#16161B] text-white hover:bg-[#1E1E25]"
-            }`}
-          >
-            {providers.has("google") && <Check className="h-3.5 w-3.5" />}
-            {providers.has("google") ? "Google povezan" : "Poveži Google"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => connectOAuth("discord")}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-              providers.has("discord")
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                : "border-white/12 bg-[#16161B] text-white hover:bg-[#1E1E25]"
-            }`}
-          >
-            {providers.has("discord") && <Check className="h-3.5 w-3.5" />}
-            {providers.has("discord") ? "Discord povezan" : "Poveži Discord"}
-          </button>
-        </div>
-
-        {/* Email Magic Link */}
-        <form onSubmit={sendMagicLink} className="flex gap-2 pt-1">
-          <div className="relative flex-1">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-            <input
-              type="email"
-              value={magicEmail}
-              onChange={(e) => setMagicEmail(e.target.value)}
-              placeholder="Email za magic link (bez lozinke)"
-              className="w-full rounded-xl border border-white/10 bg-[#09090B] py-2 pl-8 pr-3 text-xs text-white placeholder:text-zinc-600 focus:border-[#3F8F5C] focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={sendingLink || !magicEmail.includes("@")}
-            className="shrink-0 rounded-xl border border-white/12 bg-[#18181E] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-[#22222A] disabled:opacity-50"
-          >
-            Pošalji
-          </button>
-        </form>
-      </section>
-
-      {/* Profile Settings & Privacy Form */}
-      {profile && (
-        <form onSubmit={saveProfile} className="surface-card space-y-4 p-4">
-          <div className="flex items-center gap-2">
-            <UserCheck className="h-4 w-4 accent-text" />
-            <h2 className="text-sm font-semibold text-white">
-              Privatnost, nadimak i profilna slika
-            </h2>
-          </div>
-
-          {/* Anonymity toggles */}
-          <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#0D0D10] p-3">
-            <label className="flex cursor-pointer items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-zinc-100">Anonimni način</p>
-                <p className="text-[11px] text-zinc-500">
-                  Skriva tvoje ime i sliku na ljestvici i profilu; statistika ostaje javna.
-                </p>
+              <div className="space-y-1.5">
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Fakultet
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(["foi", "sjever", "other"] as Faculty[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setFaculty(faculty === f ? "" : f)}
+                      className={`rounded-xl border py-2 text-xs font-medium transition ${
+                        faculty === f
+                          ? "accent-pill"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                      }`}
+                    >
+                      {FACULTY_LABELS[f].short}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                type="checkbox"
-                checked={isAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="h-4 w-4 accent-[#3F8F5C]"
-              />
-            </label>
 
-            {isAnonymous && (
-              <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/[0.06] pt-2">
-                <p className="text-xs text-zinc-400">Sakrij i faks dok sam anoniman</p>
-                <input
-                  type="checkbox"
-                  checked={hideFacultyWhenAnon}
-                  onChange={(e) => setHideFacultyWhenAnon(e.target.checked)}
-                  className="h-4 w-4 accent-[#3F8F5C]"
-                />
-              </label>
-            )}
-          </div>
-
-          {/* Nickname & Handle */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
-              <span className="text-xs text-zinc-400">Javni nadimak (ime na ljestvici)</span>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={32}
-                placeholder="Npr. Leon Zjakić ili Marko VŽ"
-                className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-[#3F8F5C] focus:outline-none"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-zinc-400">Profilni link (/u/...)</span>
-              <div className="flex items-center rounded-xl border border-white/10 bg-[#09090B] px-3 py-2">
-                <span className="mr-1 font-mono text-xs text-zinc-500">/u/</span>
-                <input
-                  type="text"
-                  value={handle}
-                  onChange={(e) => setHandle(e.target.value)}
-                  maxLength={24}
-                  placeholder="leon_zjakic"
-                  className="w-full bg-transparent font-mono text-sm text-white focus:outline-none"
-                />
+              <div className="space-y-1.5">
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Profilna slika
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { key: "monogram", label: "Inicijali", enabled: true },
+                      {
+                        key: "google",
+                        label: "Google",
+                        enabled: Boolean(profile.google_avatar_url),
+                      },
+                      {
+                        key: "discord",
+                        label: "Discord",
+                        enabled: Boolean(profile.discord_avatar_url),
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      disabled={!opt.enabled}
+                      onClick={() => setAvatarSource(opt.key)}
+                      className={`rounded-xl border py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                        avatarSource === opt.key
+                          ? "accent-pill"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </label>
-          </div>
 
-          {/* Faculty */}
-          <div className="space-y-1.5">
-            <span className="text-xs text-zinc-400">Fakultet</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(["foi", "sjever", "other"] as Faculty[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFaculty(faculty === f ? "" : f)}
-                  className={`rounded-xl border py-2 text-xs font-medium transition ${
-                    faculty === f
-                      ? "accent-pill"
-                      : "border-white/10 bg-[#0D0D10] text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {FACULTY_LABELS[f].short}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Avatar source switcher (Google / Discord / Monogram) */}
-          <div className="space-y-1.5">
-            <span className="text-xs text-zinc-400">Izvor profilne slike</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { key: "monogram", label: "Inicijali", enabled: true },
-                  {
-                    key: "google",
-                    label: "Google slika",
-                    enabled: Boolean(profile.google_avatar_url),
-                  },
-                  {
-                    key: "discord",
-                    label: "Discord slika",
-                    enabled: Boolean(profile.discord_avatar_url),
-                  },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  disabled={!opt.enabled}
-                  onClick={() => setAvatarSource(opt.key)}
-                  className={`rounded-xl border py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    avatarSource === opt.key
-                      ? "accent-pill"
-                      : "border-white/10 bg-[#0D0D10] text-zinc-300"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="accent-btn w-full rounded-xl py-2.5 text-sm font-semibold transition disabled:opacity-50"
-          >
-            {saving ? "Spremam..." : "Spremi postavke"}
-          </button>
-        </form>
-      )}
-
-      {/* Recent Points Activity */}
-      {recentPoints.length > 0 && (
-        <section className="surface-card space-y-2 p-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Zadnji bodovi
-          </h2>
-          <div className="divide-y divide-white/[0.06]">
-            {recentPoints.map((pt) => (
-              <div
-                key={pt.id}
-                className="flex items-center justify-between py-2 text-xs"
+              <button
+                type="submit"
+                disabled={saving}
+                className="accent-btn w-full rounded-xl py-2.5 text-sm font-bold transition disabled:opacity-50"
               >
-                <span className="text-zinc-300">
-                  {REASON_LABELS[pt.reason] ?? pt.reason}
-                </span>
-                <span className="font-mono-num font-semibold text-[#6EE7B7]">
-                  +{pt.points}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+                {saving ? "Spremam..." : "Spremi postavke"}
+              </button>
+            </form>
+          )}
 
-      {user && !user.is_anonymous_auth && (
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#111114] py-2.5 text-xs font-medium text-zinc-400 transition hover:border-red-500/30 hover:text-red-300"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Odjavi trajni račun
-        </button>
-      )}
+          {recentPoints.length > 0 && (
+            <section className="hairline-section space-y-2">
+              <h2 className="font-display text-base font-bold text-[var(--fg)]">
+                Zadnji bodovi
+              </h2>
+              <div className="divide-y divide-[var(--border)]">
+                {recentPoints.map((pt) => (
+                  <div
+                    key={pt.id}
+                    className="flex items-center justify-between py-2.5 text-xs"
+                  >
+                    <span className="text-[var(--fg-muted)]">
+                      {REASON_LABELS[pt.reason] ?? pt.reason}
+                    </span>
+                    <span className="font-mono-num text-[var(--brand-fg)]">
+                      +{pt.points}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {user && !user.is_anonymous_auth && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] py-2.5 text-xs text-[var(--fg-muted)] transition hover:border-[var(--q-red)] hover:text-[var(--q-red)]"
+            >
+              <IconLogout className="h-3.5 w-3.5" />
+              <span>Odjavi trajni račun</span>
+            </button>
+          )}
+        </div>
+      </div>
     </main>
   );
 }

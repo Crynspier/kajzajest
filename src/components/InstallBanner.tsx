@@ -1,7 +1,7 @@
 "use client";
 
-import { Download, Share, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { IconDownload, IconShare, IconX } from "@/components/Icons";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -42,7 +42,8 @@ export function InstallBanner() {
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    return () =>
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, []);
 
   if (dismissed || (!deferredPrompt && !isIosHint)) return null;
@@ -66,16 +67,18 @@ export function InstallBanner() {
   }
 
   return (
-    <div className="surface-card flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-xs">
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-white">Instaliraj Kajzajest na ekran</p>
+        <p className="font-display font-bold text-[var(--fg)]">
+          Dodaj Kajzajest na početni zaslon
+        </p>
         {isIosHint ? (
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-400">
-            Tapni <Share className="inline h-3 w-3" /> Dijeli → Dodaj na početni zaslon
+          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--fg-muted)]">
+            Tapni <IconShare className="inline h-3 w-3" /> Dijeli → Dodaj na početni zaslon
           </p>
         ) : (
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            Brzo otvaranje jednim tapom kao prava aplikacija.
+          <p className="mt-0.5 text-[11px] text-[var(--fg-muted)]">
+            Otvara se jednim dodirom kao nativna aplikacija.
           </p>
         )}
       </div>
@@ -85,19 +88,19 @@ export function InstallBanner() {
           <button
             type="button"
             onClick={installNow}
-            className="accent-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+            className="accent-btn inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono-num text-[11px]"
           >
-            <Download className="h-3.5 w-3.5" />
-            Instaliraj
+            <IconDownload className="h-3 w-3" />
+            <span>Instaliraj</span>
           </button>
         )}
         <button
           type="button"
           onClick={dismiss}
           aria-label="Zatvori"
-          className="rounded-lg p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300"
+          className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--fg-subtle)] hover:text-[var(--fg)]"
         >
-          <X className="h-4 w-4" />
+          <IconX className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

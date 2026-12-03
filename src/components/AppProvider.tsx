@@ -674,16 +674,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4 md:bottom-6">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-xl border px-3.5 py-2.5 text-sm font-medium shadow-lg backdrop-blur-md transition-all ${
+            className={`pointer-events-auto rounded-full border px-4 py-2.5 text-center text-xs font-medium backdrop-blur-md transition-all ${
               t.tone === "error"
-                ? "border-red-500/30 bg-[#1a1112]/95 text-red-200"
+                ? "border-[var(--q-red)] bg-[var(--surface)] text-[var(--q-red)]"
                 : t.tone === "success"
-                  ? "accent-pill bg-[#111518]/95"
-                  : "border-white/12 bg-[#141418]/95 text-zinc-100"
+                  ? "border-[var(--brand-border)] bg-[var(--surface)] text-[var(--brand-fg)]"
+                  : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)]"
             }`}
           >
             {t.message}

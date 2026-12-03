@@ -1,8 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, Clock, Lock, Star, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { type DailyMenuEntry, useApp } from "@/components/AppProvider";
+import { BottomSheet } from "@/components/BottomSheet";
+import {
+  IconCheck,
+  IconLock,
+  IconStar,
+  IconUndo,
+  IconX,
+} from "@/components/Icons";
 import { CROWDSOURCED_CONFIRM_MIN_USERS } from "@/lib/algorithms";
 import type { MealConfirmPermission } from "@/lib/schedule";
 
@@ -29,10 +36,9 @@ export function DishRow({
 }: DishRowProps) {
   const { getGpsPosition, getTurnstileToken, live, refreshLive, toast } = useApp();
   const [busy, setBusy] = useState(false);
-  const [showActions, setShowActions] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const canVote = permission ? permission.allowed : true;
-
   const dishName = entry.dish?.name ?? "Nepoznato jelo";
   const isSoldOut = entry.availability_status === "sold_out";
   const isLow = entry.availability_status === "low";
@@ -61,10 +67,13 @@ export function DishRow({
         toast(data.error ?? "Glas nije spremljen.", "error");
         return;
       }
-      toast(data.message ?? "Status ažuriran!", "success");
+      toast(data.message ?? "Status ažuriran.", "success");
       await refreshLive();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Potrebna je GPS lokacija.", "error");
+      toast(
+        err instanceof Error ? err.message : "Potrebna je GPS lokacija.",
+        "error"
+      );
     } finally {
       setBusy(false);
     }
@@ -85,7 +94,7 @@ export function DishRow({
         return;
       }
       toast(data.message ?? "Prijava povučena.", "info");
-      setShowActions(false);
+      setSheetOpen(false);
       await refreshLive();
     } finally {
       setBusy(false);
@@ -116,211 +125,223 @@ export function DishRow({
       }
       toast(
         data.pointsAwarded > 0
-          ? `Ocijenjeno (${stars}★) +${data.pointsAwarded} bodova!`
+          ? `Ocijenjeno (${stars}★) +${data.pointsAwarded} bodova.`
           : `Ocijenjeno (${stars}★).`,
         "success"
       );
       await refreshLive();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Potrebna je potvrda lokacije.", "error");
+      toast(
+        err instanceof Error ? err.message : "Potrebna je potvrda lokacije.",
+        "error"
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const confidenceBarColor = isSoldOut
-    ? "bg-red-500"
-    : isLow
-      ? "bg-amber-400"
-      : entry.confidence_score >= 70
-        ? "bg-emerald-500"
-        : "bg-zinc-500";
+  const groupTag = entry.menu_group
+    ? entry.menu_group
+    : SOURCE_LABELS[entry.source];
 
   return (
-    <div
-      className={`rounded-xl border px-3.5 py-3 transition-colors ${
-        isSoldOut
-          ? "border-red-500/20 bg-[#140F10]"
-          : "border-white/[0.07] bg-[#121216] hover:border-white/[0.12]"
-      }`}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setShowActions((v) => !v)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setShowActions((v) => !v);
-          }
-        }}
-        className="flex cursor-pointer items-start justify-between gap-3"
+    <>
+      <button
+        type="button"
+        onClick={() => setSheetOpen(true)}
+        className="group flex w-full items-baseline justify-between gap-3 py-3 text-left transition-colors hover:bg-[var(--surface)]/50"
       >
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h4
-              className={`truncate text-sm font-medium ${
-                isSoldOut ? "text-zinc-500 line-through" : "text-zinc-100"
-              }`}
-            >
-              {dishName}
-            </h4>
-          </div>
-
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-zinc-500">
-            <span>{SOURCE_LABELS[entry.source]}</span>
-
-            {/* Confidence indicator */}
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-10 overflow-hidden rounded-full bg-white/[0.08]">
-                <span
-                  className={`block h-full rounded-full ${confidenceBarColor}`}
-                  style={{ width: `${entry.confidence_score}%` }}
-                />
-              </span>
-              <span className="font-mono-num text-zinc-400">
-                {entry.confidence_score}%
-              </span>
-            </span>
-
-            {/* Daily & historical star ratings */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[10px] text-[var(--fg-subtle)]">
+            <span>{groupTag}</span>
+            {entry.source === "crowdsourced" && entry.menu_group && (
+              <span>· Studenti</span>
+            )}
             {entry.today_rating_count > 0 ? (
-              <span className="inline-flex items-center gap-1 font-mono-num text-amber-300">
-                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                {Number(entry.today_rating_avg).toFixed(1)}
-                <span className="text-zinc-500">({entry.today_rating_count})</span>
+              <span className="inline-flex items-center gap-0.5 text-[var(--q-med)]">
+                <IconStar filled className="h-2.5 w-2.5" />
+                {Number(entry.today_rating_avg).toFixed(1)} ({entry.today_rating_count})
               </span>
             ) : entry.dish && entry.dish.historical_rating_count > 0 ? (
-              <span className="inline-flex items-center gap-1 font-mono-num text-zinc-400">
-                <Star className="h-3 w-3 text-zinc-500" />
-                {Number(entry.dish.historical_avg_rating).toFixed(1)} prosjek
+              <span className="inline-flex items-center gap-0.5 text-[var(--fg-subtle)]">
+                <IconStar className="h-2.5 w-2.5" />
+                {Number(entry.dish.historical_avg_rating).toFixed(1)}
               </span>
             ) : null}
           </div>
+
+          <p
+            className={`mt-0.5 text-[15px] leading-snug ${
+              isSoldOut
+                ? "text-[var(--fg-subtle)] line-through"
+                : "text-[var(--fg)] group-hover:text-[var(--brand-fg)]"
+            }`}
+          >
+            {dishName}
+          </p>
         </div>
 
-        {/* Status badge */}
-        <div className="shrink-0">
+        <div className="shrink-0 font-mono-num text-[11px]">
           {isSoldOut ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-300">
-              <X className="h-3 w-3" />
-              Nestalo
-            </span>
+            <span className="text-[var(--q-red)]">NESTALO</span>
           ) : isLow ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-              <AlertTriangle className="h-3 w-3" />
-              Pri kraju
-            </span>
+            <span className="text-[var(--q-med)]">PRI KRAJU</span>
           ) : isUnconfirmed ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
-              <Clock className="h-3 w-3 text-zinc-400" />
-              Čeka potvrdu ({entry.available_votes}/{CROWDSOURCED_CONFIRM_MIN_USERS})
+            <span className="rounded-full border border-[var(--border-strong)] px-2 py-0.5 text-[10px] text-[var(--fg-muted)]">
+              Potvrdi {entry.available_votes}/{CROWDSOURCED_CONFIRM_MIN_USERS}
+            </span>
+          ) : userRating ? (
+            <span className="inline-flex items-center gap-0.5 text-[var(--q-med)]">
+              <IconStar filled className="h-3 w-3" />
+              {userRating}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-              <Check className="h-3 w-3" />
-              Ima
+            <span className="text-[var(--fg-subtle)] group-hover:text-[var(--fg-muted)]">
+              Ocijeni ›
             </span>
           )}
         </div>
-      </div>
+      </button>
 
-      {/* Expandable 1-tap controls: availability (only when active window) + daily star rating */}
-      {showActions && (
-        <div className="mt-3 space-y-2.5 border-t border-white/[0.06] pt-3">
-          {canVote ? (
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => voteStatus("available")}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  userVote === "available"
-                    ? "border-emerald-400/60 bg-emerald-500/25 text-emerald-200"
-                    : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-                }`}
-              >
-                <Check className="h-3.5 w-3.5" />
-                {isUnconfirmed ? "Potvrdi" : "Ima"} ({entry.available_votes})
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => voteStatus("low")}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  userVote === "low"
-                    ? "border-amber-400/60 bg-amber-500/25 text-amber-200"
-                    : "border-amber-500/25 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-                }`}
-              >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Pri kraju ({entry.low_votes})
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => voteStatus("sold_out")}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  userVote === "sold_out"
-                    ? "border-red-400/60 bg-red-500/25 text-red-200"
-                    : "border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20"
-                }`}
-              >
-                <X className="h-3.5 w-3.5" />
-                Nestalo ({entry.sold_out_votes})
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#0D0D10] px-3 py-2 text-[11px] text-zinc-400">
-              <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-              <span>
-                {permission?.reason ??
-                  "Potvrđivanje statusa dostupno je samo tijekom aktivnog termina."}
-              </span>
-            </div>
-          )}
-
-          {userVote && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={withdrawVote}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] py-1.5 text-xs font-medium text-zinc-300 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              Povuci moju prijavu
-            </button>
-          )}
-
-          {allowRating && (
-            <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#0D0D10] px-3 py-2">
-              <span className="text-[11px] text-zinc-400">
-                {userRating ? `Tvoja ocjena danas: ${userRating}★` : "Ocijeni danas"}
-              </span>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((n) => (
+      <BottomSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title={dishName}
+        subtitle={`${SOURCE_LABELS[entry.source]} · ${
+          isSoldOut
+            ? "Označeno kao nestalo"
+            : isLow
+              ? "Pri kraju"
+              : isUnconfirmed
+                ? `Čeka potvrdu (${entry.available_votes}/${CROWDSOURCED_CONFIRM_MIN_USERS})`
+                : `Dostupno (${entry.available_votes} potvrda)`
+        }`}
+      >
+        <div className="space-y-5">
+          {/* Availability voting */}
+          <div className="space-y-2">
+            <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+              Stanje na liniji
+            </p>
+            {canVote ? (
+              <>
+                <div className="grid grid-cols-3 gap-2">
                   <button
-                    key={n}
                     type="button"
                     disabled={busy}
-                    onClick={() => submitRating(n)}
-                    aria-label={`Ocijeni ${n} zvjezdica`}
-                    className="rounded p-1 transition hover:bg-white/[0.08] disabled:opacity-50"
+                    onClick={() => voteStatus("available")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      userVote === "available"
+                        ? "accent-pill"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand-border)]"
+                    }`}
                   >
-                    <Star
-                      className={`h-4 w-4 ${
-                        (userRating ?? 0) >= n
-                          ? "fill-amber-400 text-amber-400"
-                          : "text-zinc-600 hover:text-amber-300"
-                      }`}
-                    />
+                    <IconCheck className="h-4 w-4 text-[var(--q-low)]" />
+                    <span>
+                      {isUnconfirmed ? "Potvrdi" : "Ima"} ({entry.available_votes})
+                    </span>
                   </button>
-                ))}
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => voteStatus("low")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      userVote === "low"
+                        ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-med)]"
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: "var(--q-med)" }}
+                    />
+                    <span>Pri kraju ({entry.low_votes})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => voteStatus("sold_out")}
+                    className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      userVote === "sold_out"
+                        ? "border-[var(--q-red)] bg-[var(--surface-raised)] text-[var(--q-red)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-red)]"
+                    }`}
+                  >
+                    <IconX className="h-4 w-4 text-[var(--q-red)]" />
+                    <span>Nestalo ({entry.sold_out_votes})</span>
+                  </button>
+                </div>
+
+                {userVote && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={withdrawVote}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] py-2 text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)] disabled:opacity-50"
+                  >
+                    <IconUndo className="h-3.5 w-3.5" />
+                    <span>Povuci moju prijavu</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--fg-muted)]">
+                <IconLock className="h-3.5 w-3.5 shrink-0 text-[var(--fg-subtle)]" />
+                <span>
+                  {permission?.reason ?? "Potvrđivanje trenutno nije dostupno."}
+                </span>
+              </p>
+            )}
+          </div>
+
+          {/* Daily star rating (1–5) */}
+          {allowRating && (
+            <div className="space-y-2 border-t border-[var(--border)] pt-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Tvoja ocjena danas
+                </p>
+                {entry.today_rating_count > 0 && (
+                  <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
+                    Prosjek danas: {Number(entry.today_rating_avg).toFixed(1)} (
+                    {entry.today_rating_count})
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-5 gap-2">
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const active = (userRating ?? 0) >= star;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => submitRating(star)}
+                      aria-label={`Ocijeni ${star} od 5`}
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-2.5 transition disabled:opacity-50 ${
+                        userRating === star
+                          ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
+                          : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <IconStar
+                        filled={active}
+                        className={`h-4 w-4 ${
+                          active ? "text-[var(--q-med)]" : "text-[var(--fg-subtle)]"
+                        }`}
+                      />
+                      <span className="font-mono-num text-[11px]">{star}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
         </div>
-      )}
-    </div>
+      </BottomSheet>
+    </>
   );
 }

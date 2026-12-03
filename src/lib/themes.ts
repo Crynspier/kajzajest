@@ -7,7 +7,7 @@ export type AccentPresetKey =
   | "monokrom"
   | "custom";
 
-export type SurfaceToneKey = "obsidian" | "slate" | "graphite";
+export type SurfaceToneKey = "charcoal" | "paper" | "slate" | "graphite";
 
 export interface ThemePreferences {
   accentKey: AccentPresetKey;
@@ -19,46 +19,149 @@ export const ACCENT_PRESETS: Array<{
   key: Exclude<AccentPresetKey, "custom">;
   label: string;
   hex: string;
-  fgHex: string;
+  darkFgHex: string;
+  lightFgHex: string;
   solidTextHex: string;
 }> = [
-  // Exact deep green from the Studentski restoran Varaždin apple emblem (#2F7D52)
-  { key: "zelena", label: "Zelena", hex: "#2F7D52", fgHex: "#6EE7A8", solidTextHex: "#FFFFFF" },
-  { key: "kobalt", label: "Kobalt", hex: "#3B82F6", fgHex: "#93C5FD", solidTextHex: "#FFFFFF" },
-  { key: "koralj", label: "Koralj", hex: "#E11D48", fgHex: "#FDA4AF", solidTextHex: "#FFFFFF" },
-  { key: "jantar", label: "Jantar", hex: "#D97706", fgHex: "#FCD34D", solidTextHex: "#09090B" },
-  { key: "lavanda", label: "Lavanda", hex: "#8B5CF6", fgHex: "#C4B5FD", solidTextHex: "#FFFFFF" },
-  { key: "monokrom", label: "Monokrom", hex: "#E4E4E7", fgHex: "#FAFAFA", solidTextHex: "#09090B" },
+  // Deep green inspired by Studentski restoran Varaždin emblem
+  {
+    key: "zelena",
+    label: "Zelena",
+    hex: "#2F7D52",
+    darkFgHex: "#72E3A4",
+    lightFgHex: "#195D38",
+    solidTextHex: "#FFFFFF",
+  },
+  {
+    key: "kobalt",
+    label: "Kobalt",
+    hex: "#3B82F6",
+    darkFgHex: "#93C5FD",
+    lightFgHex: "#1D4ED8",
+    solidTextHex: "#FFFFFF",
+  },
+  {
+    key: "koralj",
+    label: "Koralj",
+    hex: "#D9464F",
+    darkFgHex: "#FDA4AF",
+    lightFgHex: "#B91C2B",
+    solidTextHex: "#FFFFFF",
+  },
+  {
+    key: "jantar",
+    label: "Jantar",
+    hex: "#D97706",
+    darkFgHex: "#FCD34D",
+    lightFgHex: "#9A4D04",
+    solidTextHex: "#0E0E0D",
+  },
+  {
+    key: "lavanda",
+    label: "Lavanda",
+    hex: "#8B5CF6",
+    darkFgHex: "#C4B5FD",
+    lightFgHex: "#6D28D9",
+    solidTextHex: "#FFFFFF",
+  },
+  {
+    key: "monokrom",
+    label: "Monokrom",
+    hex: "#D4CFC6",
+    darkFgHex: "#F2EFE9",
+    lightFgHex: "#171512",
+    solidTextHex: "#0E0E0D",
+  },
 ];
 
-export const SURFACE_TONES: Record<
-  SurfaceToneKey,
-  { label: string; bg: string; surface: string; raised: string }
-> = {
-  obsidian: {
-    label: "Obsidian",
-    bg: "#09090B",
-    surface: "#111114",
-    raised: "#18181C",
+export interface SurfaceToneSpec {
+  label: string;
+  mode: "dark" | "light";
+  bg: string;
+  surface: string;
+  raised: string;
+  fg: string;
+  fgMuted: string;
+  fgSubtle: string;
+  border: string;
+  borderStrong: string;
+  qLow: string;
+  qLime: string;
+  qMed: string;
+  qRed: string;
+}
+
+export const SURFACE_TONES: Record<SurfaceToneKey, SurfaceToneSpec> = {
+  charcoal: {
+    label: "Topli ugljen",
+    mode: "dark",
+    bg: "#0E0E0D",
+    surface: "#151412",
+    raised: "#1C1B18",
+    fg: "#F2EFE9",
+    fgMuted: "#A09A90",
+    fgSubtle: "#6E6960",
+    border: "#272521",
+    borderStrong: "#3A3630",
+    qLow: "#4ADE80",
+    qLime: "#A3E635",
+    qMed: "#F59E0B",
+    qRed: "#F87171",
+  },
+  paper: {
+    label: "Dnevni papir",
+    mode: "light",
+    bg: "#F6F3EC",
+    surface: "#EEE9DE",
+    raised: "#E5DFD2",
+    fg: "#171512",
+    fgMuted: "#5B554B",
+    fgSubtle: "#857E72",
+    border: "#DCD5C6",
+    borderStrong: "#C4BBA8",
+    qLow: "#15803D",
+    qLime: "#4D7C0F",
+    qMed: "#B45309",
+    qRed: "#B91C1C",
   },
   slate: {
     label: "Noćna plava",
+    mode: "dark",
     bg: "#080C14",
     surface: "#0F1624",
     raised: "#162033",
+    fg: "#EEF1F7",
+    fgMuted: "#9BA7BE",
+    fgSubtle: "#6C788F",
+    border: "#1E293B",
+    borderStrong: "#31415C",
+    qLow: "#4ADE80",
+    qLime: "#A3E635",
+    qMed: "#F59E0B",
+    qRed: "#F87171",
   },
   graphite: {
-    label: "Topli grafit",
-    bg: "#100F10",
-    surface: "#181718",
-    raised: "#212022",
+    label: "Tamni grafit",
+    mode: "dark",
+    bg: "#121213",
+    surface: "#1A1A1C",
+    raised: "#232326",
+    fg: "#F4F4F5",
+    fgMuted: "#A1A1AA",
+    fgSubtle: "#71717A",
+    border: "#27272A",
+    borderStrong: "#3F3F46",
+    qLow: "#4ADE80",
+    qLime: "#A3E635",
+    qMed: "#F59E0B",
+    qRed: "#F87171",
   },
 };
 
 export const DEFAULT_THEME_PREFS: ThemePreferences = {
   accentKey: "zelena",
   customHex: "#2F7D52",
-  surfaceTone: "obsidian",
+  surfaceTone: "charcoal",
 };
 
 const STORAGE_KEY = "kajzajest_theme_v1";
@@ -76,12 +179,12 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-function lightenHex(hex: string, amount = 0.35): string {
+function mixHex(hex: string, target: number, amount: number): string {
   const [r, g, b] = hexToRgb(hex);
-  const lr = Math.round(r + (255 - r) * amount);
-  const lg = Math.round(g + (255 - g) * amount);
-  const lb = Math.round(b + (255 - b) * amount);
-  return `rgb(${lr}, ${lg}, ${lb})`;
+  const mr = Math.round(r + (target - r) * amount);
+  const mg = Math.round(g + (target - g) * amount);
+  const mb = Math.round(b + (target - b) * amount);
+  return `rgb(${mr}, ${mg}, ${mb})`;
 }
 
 function luminance(hex: string): number {
@@ -94,21 +197,27 @@ export function loadThemePrefs(): ThemePreferences {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_THEME_PREFS;
-    const parsed = JSON.parse(raw) as Partial<ThemePreferences>;
+    const parsed = JSON.parse(raw) as Partial<
+      Omit<ThemePreferences, "surfaceTone"> & { surfaceTone?: string }
+    >;
     const validKeys = new Set<string>([
       ...ACCENT_PRESETS.map((p) => p.key),
       "custom",
     ]);
+    // Migrate legacy "obsidian" stored tone to "charcoal"
+    const rawTone = parsed.surfaceTone === "obsidian" ? "charcoal" : parsed.surfaceTone;
+    const surfaceTone: SurfaceToneKey =
+      rawTone && rawTone in SURFACE_TONES
+        ? (rawTone as SurfaceToneKey)
+        : "charcoal";
+
     return {
       accentKey:
         parsed.accentKey && validKeys.has(parsed.accentKey)
           ? parsed.accentKey
           : "zelena",
       customHex: parsed.customHex ?? "#2F7D52",
-      surfaceTone:
-        parsed.surfaceTone && parsed.surfaceTone in SURFACE_TONES
-          ? parsed.surfaceTone
-          : "obsidian",
+      surfaceTone,
     };
   } catch {
     return DEFAULT_THEME_PREFS;
@@ -124,28 +233,70 @@ export function saveAndApplyThemePrefs(prefs: ThemePreferences) {
   }
 
   const root = document.documentElement;
-  const surface = SURFACE_TONES[prefs.surfaceTone] ?? SURFACE_TONES.obsidian;
+  const surface = SURFACE_TONES[prefs.surfaceTone] ?? SURFACE_TONES.charcoal;
+  const isLight = surface.mode === "light";
+
+  root.dataset.theme = surface.mode;
+  root.classList.toggle("dark", !isLight);
+  root.classList.toggle("light", isLight);
+  root.style.colorScheme = surface.mode;
+
   root.style.setProperty("--bg", surface.bg);
   root.style.setProperty("--surface", surface.surface);
   root.style.setProperty("--surface-raised", surface.raised);
+  root.style.setProperty("--fg", surface.fg);
+  root.style.setProperty("--fg-muted", surface.fgMuted);
+  root.style.setProperty("--fg-subtle", surface.fgSubtle);
+  root.style.setProperty("--border", surface.border);
+  root.style.setProperty("--border-strong", surface.borderStrong);
+  root.style.setProperty("--q-low", surface.qLow);
+  root.style.setProperty("--q-lime", surface.qLime);
+  root.style.setProperty("--q-med", surface.qMed);
+  root.style.setProperty("--q-red", surface.qRed);
 
   const preset =
     prefs.accentKey !== "custom"
       ? ACCENT_PRESETS.find((p) => p.key === prefs.accentKey)
       : null;
 
-  const baseHex = preset ? preset.hex : prefs.customHex || "#3F8F5C";
+  const baseHex = preset ? preset.hex : prefs.customHex || "#2F7D52";
   const [r, g, b] = hexToRgb(baseHex);
-  const fgHex = preset ? preset.fgHex : lightenHex(baseHex, 0.42);
-  const solidTextHex = preset
-    ? preset.solidTextHex
-    : luminance(baseHex) > 0.58
-      ? "#09090B"
-      : "#FFFFFF";
 
-  root.style.setProperty("--brand", baseHex);
+  const fgHex = preset
+    ? isLight
+      ? preset.lightFgHex
+      : preset.darkFgHex
+    : isLight
+      ? mixHex(baseHex, 0, 0.25)
+      : mixHex(baseHex, 255, 0.42);
+
+  // On light mode, monochrome preset needs a dark fill so buttons stay readable
+  const effectiveBrand =
+    isLight && prefs.accentKey === "monokrom" ? "#171512" : baseHex;
+  const solidTextHex =
+    isLight && prefs.accentKey === "monokrom"
+      ? "#F6F3EC"
+      : preset
+        ? preset.solidTextHex
+        : luminance(baseHex) > 0.58
+          ? "#0E0E0D"
+          : "#FFFFFF";
+
+  root.style.setProperty("--brand", effectiveBrand);
   root.style.setProperty("--brand-fg", fgHex);
-  root.style.setProperty("--brand-soft", `rgba(${r}, ${g}, ${b}, 0.16)`);
-  root.style.setProperty("--brand-border", `rgba(${r}, ${g}, ${b}, 0.38)`);
+  root.style.setProperty(
+    "--brand-soft",
+    isLight ? `rgba(${r}, ${g}, ${b}, 0.11)` : `rgba(${r}, ${g}, ${b}, 0.14)`
+  );
+  root.style.setProperty(
+    "--brand-border",
+    isLight ? `rgba(${r}, ${g}, ${b}, 0.30)` : `rgba(${r}, ${g}, ${b}, 0.38)`
+  );
   root.style.setProperty("--brand-solid-fg", solidTextHex);
+
+  // Keep mobile browser status bar in sync
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", surface.bg);
+  }
 }

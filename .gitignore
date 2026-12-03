@@ -24,3 +24,7 @@ scraper/.venv/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local design notes (never push)
+DESIGN.md
+design.md

@@ -1,18 +1,8 @@
 "use client";
 
-import {
-  Bug,
-  Code2,
-  ExternalLink,
-  GitCompareArrows,
-  Mail,
-  MapPin,
-  Shield,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
+import { BrandGitHub, IconArrowUpRight } from "@/components/Icons";
 
 const GITHUB_REPO = "https://github.com/Crynspier/kajzajest";
 const GITHUB_ISSUES = "https://github.com/Crynspier/kajzajest/issues";
@@ -22,147 +12,129 @@ const SCVZ_MENU_URL = "https://www.scvz.unizg.hr/jelovnik-varazdin/";
 
 export default function InfoPage() {
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-4">
-      {/* Brand header */}
-      <section className="surface-card flex items-center gap-3.5 p-4">
+    <main className="flex flex-1 flex-col gap-6 px-4 pt-4 md:px-6 md:pt-7">
+      {/* Clean brand introduction */}
+      <header className="flex items-start gap-4">
         <BrandLogo className="h-12 w-12 shrink-0" />
         <div className="min-w-0">
-          <h1 className="text-base font-semibold tracking-tight text-white">
+          <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
             Kajzajest
           </h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Gužva uživo, status narudžbi i stvarna ponuda Studentskog restorana Varaždin.
+          <p className="mt-1 max-w-xl text-sm leading-relaxed text-[var(--fg-muted)]">
+            Stanje redova uživo, status narudžbi i stvarna dnevna ponuda Studentskog restorana Varaždin na temelju prijava studenata.
           </p>
         </div>
-      </section>
+      </header>
 
-      {/* Author & Contact */}
-      <section className="surface-card space-y-3 p-4">
-        <div className="flex items-center gap-2">
-          <UserRound className="h-4 w-4 accent-text" />
-          <h2 className="text-sm font-semibold text-white">Autor i kontakt</h2>
+      {/* Hairline engineering ledger (No-Boxes-in-Boxes) */}
+      <section className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        <div className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            Lokacija
+          </span>
+          <span className="text-sm text-[var(--fg)]">
+            Studentski restoran Varaždin, Julija Merlića 9
+          </span>
         </div>
 
-        <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-[#0D0D10] px-3.5 text-xs">
-          <div className="flex items-center justify-between py-2.5">
-            <span className="text-zinc-400">Izradio</span>
+        <div className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            GPS provjera
+          </span>
+          <span className="text-sm leading-relaxed text-[var(--fg-muted)]">
+            Prijave iz same menze (≤ 140 m) nose punu težinu, a iz kruga studentskog doma (140–380 m) meku težinu. Lokacija se ne prikazuje javno.
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            Pouzdanost
+          </span>
+          <span className="text-sm leading-relaxed text-[var(--fg-muted)]">
+            Gužva se računa težinskim medijanom, jelo izvan menija postaje potvrđeno nakon 3 studenta, a označava se kao nestalo kad potvrdi najmanje 5 različitih osoba.
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            Službeni meni
+          </span>
+          <span className="text-sm leading-relaxed text-[var(--fg-muted)]">
+            Tjedni jelovnik automatski se preuzima sa{" "}
+            <a
+              href={SCVZ_MENU_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--brand-fg)] underline underline-offset-2"
+            >
+              SCVZ stranice
+            </a>{" "}
+            i bilježi naknadne izmjene tijekom tjedna.
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-1 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            Izradio
+          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <a
               href={GITHUB_PROFILE}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-white hover:underline"
+              className="inline-flex items-center gap-1 font-bold text-[var(--fg)] hover:text-[var(--brand-fg)]"
             >
-              Leon Zjakić (@Crynspier)
-              <ExternalLink className="h-3 w-3 text-zinc-500" />
+              <span>Leon Zjakić (@Crynspier)</span>
+              <IconArrowUpRight className="h-3.5 w-3.5 text-[var(--fg-subtle)]" />
             </a>
-          </div>
-
-          <div className="flex items-center justify-between py-2.5">
-            <span className="text-zinc-400">Kontakt email</span>
             <a
               href={`mailto:${CONTACT_EMAIL}?subject=Kajzajest%20-%20upit`}
-              className="accent-text inline-flex items-center gap-1 font-mono text-[11px] hover:underline"
+              className="font-mono-num text-xs text-[var(--brand-fg)] hover:underline"
             >
-              <Mail className="h-3 w-3" />
               {CONTACT_EMAIL}
             </a>
           </div>
         </div>
-      </section>
 
-      {/* Source code & Feedback */}
-      <section className="surface-card space-y-2.5 p-4">
-        <div className="flex items-center gap-2">
-          <Code2 className="h-4 w-4 accent-text" />
-          <h2 className="text-sm font-semibold text-white">Izvorni kod i prijedlozi</h2>
-        </div>
-        <p className="text-xs text-zinc-400">
-          Projekt je otvorenog koda — slobodno baci oko, prijavi grešku ili predloži novu funkcionalnost.
-        </p>
-
-        <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-2">
-          <a
-            href={GITHUB_REPO}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-xs font-medium text-zinc-100 transition hover:border-white/20 hover:bg-[#1B1B22]"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Code2 className="h-4 w-4 accent-text" />
-              GitHub repozitorij
-            </span>
-            <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
-          </a>
-
-          <a
-            href={GITHUB_ISSUES}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141418] px-3.5 py-2.5 text-xs font-medium text-zinc-100 transition hover:border-white/20 hover:bg-[#1B1B22]"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Bug className="h-4 w-4 text-amber-400" />
-              Prijavi bug / ideju
-            </span>
-            <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
-          </a>
-        </div>
-      </section>
-
-      {/* How it works (concise transparency) */}
-      <section className="surface-card space-y-3 p-4">
-        <h2 className="text-sm font-semibold text-white">Kako Kajzajest radi</h2>
-
-        <div className="space-y-2.5 text-xs text-zinc-400">
-          <div className="flex items-start gap-2.5">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 accent-text" />
-            <p>
-              <span className="font-medium text-zinc-200">2-zonska GPS provjera:</span>{" "}
-              Prijave iz same menze (≤ 140 m) nose punu težinu, a iz kruga studentskog doma (140–380 m) meku težinu. Lokacija se ne prikazuje javno.
-            </p>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 accent-text" />
-            <p>
-              <span className="font-medium text-zinc-200">Zaštita od lažnih prijava:</span>{" "}
-              Gužva se računa težinskim medijanom, a jelo se označava kao nestalo tek kad to potvrdi najmanje 5 različitih osoba.
-            </p>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <GitCompareArrows className="mt-0.5 h-4 w-4 shrink-0 accent-text" />
-            <p>
-              <span className="font-medium text-zinc-200">Službeni jelovnik i izmjene:</span>{" "}
-              Tjedni jelovnik automatski se preuzima sa{" "}
-              <a
-                href={SCVZ_MENU_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="accent-text underline"
-              >
-                SCVZ stranice
-              </a>{" "}
-              i automatski bilježi naknadne promjene tijekom tjedna.
-            </p>
+        <div className="grid grid-cols-1 gap-2 py-3.5 sm:grid-cols-[140px_1fr] sm:gap-4">
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            Izvorni kod
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={GITHUB_REPO}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-1.5 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)] hover:text-[var(--brand-fg)]"
+            >
+              <BrandGitHub className="h-3.5 w-3.5" />
+              <span>GitHub repozitorij</span>
+              <IconArrowUpRight className="h-3 w-3 text-[var(--fg-subtle)]" />
+            </a>
+            <a
+              href={GITHUB_ISSUES}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3.5 py-1.5 font-mono-num text-xs text-[var(--fg-muted)] transition hover:border-[var(--brand-border)] hover:text-[var(--fg)]"
+            >
+              <span>Prijavi grešku ili ideju</span>
+              <IconArrowUpRight className="h-3 w-3 text-[var(--fg-subtle)]" />
+            </a>
           </div>
         </div>
       </section>
 
-      {/* Disclaimer & Privacy link */}
-      <footer className="space-y-2 px-1 pb-2 text-center text-[11px] leading-relaxed text-zinc-500">
-        <p>
-          Kajzajest je nezavisni studentski projekt i nije službeno povezan sa Studentskim centrom u Varaždinu (SCVZ). Podaci o gužvi i dostupnosti temelje se na prijavama studenata.
+      {/* Footer disclaimer & privacy */}
+      <footer className="flex flex-col gap-2 pb-2 text-xs leading-relaxed text-[var(--fg-subtle)] sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-xl">
+          Kajzajest je nezavisni studentski projekt i nije službeno povezan sa Studentskim centrom u Varaždinu (SCVZ).
         </p>
-        <p>
-          <Link
-            href="/privatnost"
-            className="inline-flex items-center gap-1 text-zinc-400 underline hover:text-white"
-          >
-            <Shield className="h-3 w-3" />
-            Politika privatnosti
-          </Link>
-        </p>
+        <Link
+          href="/privatnost"
+          className="shrink-0 font-mono-num text-xs text-[var(--fg-muted)] underline underline-offset-4 hover:text-[var(--fg)]"
+        >
+          Politika privatnosti
+        </Link>
       </footer>
     </main>
   );

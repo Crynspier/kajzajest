@@ -1,17 +1,9 @@
 "use client";
 
-import {
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  MapPin,
-  Radio,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
 import { useState } from "react";
 import { type LineStatePayload, useApp } from "@/components/AppProvider";
+import { BottomSheet } from "@/components/BottomSheet";
+import { IconCheck, IconPin } from "@/components/Icons";
 import {
   LINE_2_MODES,
   type Line2Mode,
@@ -20,42 +12,21 @@ import {
   type QueueStage,
 } from "@/lib/constants";
 
-function formatRelativeMin(iso: string | null): string {
-  if (!iso) return "Nema live prijava";
-  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-  if (diffMin === 0) return "Upravo sad";
-  if (diffMin === 1) return "Prije 1 min";
-  return `Prije ${diffMin} min`;
+function formatCompactAgo(iso: string | null): string {
+  if (!iso) return "Procjena";
+  const diffMin = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
+  );
+  if (diffMin === 0) return "sad";
+  return `${diffMin} min`;
 }
 
-const TONE_STYLES = {
-  green: {
-    bar: "bg-emerald-500",
-    badge: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
-    dot: "bg-emerald-400",
-  },
-  lime: {
-    bar: "bg-lime-400",
-    badge: "border-lime-500/25 bg-lime-500/10 text-lime-300",
-    dot: "bg-lime-400",
-  },
-  amber: {
-    bar: "bg-amber-400",
-    badge: "border-amber-500/25 bg-amber-500/10 text-amber-300",
-    dot: "bg-amber-400",
-  },
-  red: {
-    bar: "bg-red-500",
-    badge: "border-red-500/25 bg-red-500/10 text-red-300",
-    dot: "bg-red-500",
-  },
-} as const;
-
-const CONFIDENCE_TEXT = {
-  high: "Visoka sigurnost",
-  medium: "Srednja sigurnost",
-  low: "Niska sigurnost",
-  estimate: "Procjena sustava",
+const TONE_COLOR = {
+  green: "var(--q-low)",
+  lime: "var(--q-lime)",
+  amber: "var(--q-med)",
+  red: "var(--q-red)",
 } as const;
 
 interface CrowdCardProps {
@@ -65,7 +36,7 @@ interface CrowdCardProps {
 
 export function CrowdCard({ lineCode, state }: CrowdCardProps) {
   const { live, getGpsPosition, getTurnstileToken, refreshLive, toast } = useApp();
-  const [expanded, setExpanded] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedMode, setSelectedMode] = useState<Line2Mode>(
     state?.line_2_mode ?? "orders"
@@ -76,9 +47,17 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
   const isLine2 = lineCode === "line_2";
   const stage = (state?.current_stage ?? (isLine2 ? 0 : 1)) as QueueStage;
   const stageMeta = QUEUE_STAGES[stage];
-  const tone = TONE_STYLES[stageMeta.tone];
+  const color = TONE_COLOR[stageMeta.tone];
   const line2Mode = state?.line_2_mode ?? "closed";
-  const isClosedCard = isMenzaClosed || (isLine2 && line2Mode === "closed");
+  const isClosedLine = isMenzaClosed || (isLine2 && line2Mode === "closed");
+
+  function openSheet() {
+    if (isMenzaClosed) return;
+    setSelectedMode(
+      line2Mode === "closed" && isLine2 ? "orders" : line2Mode
+    );
+    setSheetOpen(true);
+  }
 
   async function submitReport(nextStage: QueueStage, modeOverride?: Line2Mode) {
     if (submitting) return;
@@ -104,223 +83,125 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
         toast(data.error ?? "Prijava nije uspjela.", "error");
         return;
       }
-      toast(data.message ?? "Prijava spremljena!", "success");
-      setExpanded(false);
+      toast(data.message ?? "Stanje reda ažurirano.", "success");
+      setSheetOpen(false);
       await refreshLive();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "GPS provjera nije uspjela.", "error");
+      toast(
+        err instanceof Error ? err.message : "GPS provjera nije uspjela.",
+        "error"
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
+  const lineSub = isLine2
+    ? line2Mode === "orders"
+      ? "Narudžbe"
+      : line2Mode === "both_open"
+        ? "Oba reda"
+        : "Druga"
+    : "Glavna";
+
+  const reports = state?.recent_report_count ?? 0;
+  const freshness = state?.is_live
+    ? `${formatCompactAgo(state.last_report_at)}${reports > 0 ? ` · ${reports}×` : ""}`
+    : "Procjena";
+
   return (
-    <section className="surface-card overflow-hidden">
-      <div className="p-4">
-        {/* Card header */}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                {isLine2 ? "Red 2 • Druga linija" : "Red 1 • Glavna linija"}
-              </span>
-              {isMenzaClosed ? (
-                <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-zinc-500">
-                  ZATVORENO
-                </span>
-              ) : state?.is_live ? (
-                <span className="accent-pill inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium">
-                  <Radio className="h-2.5 w-2.5" />
-                  UŽIVO
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                  PROCJENA
-                </span>
-              )}
-            </div>
-
-            {isMenzaClosed ? (
-              <div className="mt-2">
-                <p className="text-lg font-semibold tracking-tight text-zinc-300">
-                  Trenutno zatvoreno
-                </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
-                  {schedule?.nextWindow ? (
-                    <>
-                      Otvara se u{" "}
-                      <span className="font-mono-num text-zinc-300">
-                        {schedule.openTime}
-                      </span>{" "}
-                      • Radno vrijeme danas:{" "}
-                      <span className="font-mono-num">
-                        {schedule.openTime}–{schedule.closeTime}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Radno vrijeme:{" "}
-                      <span className="font-mono-num">
-                        pon–pet 08–22 • sub 09–22 • ned 10–22
-                      </span>
-                    </>
-                  )}
-                </p>
-              </div>
-            ) : isClosedCard ? (
-              <div className="mt-2">
-                <p className="text-lg font-semibold tracking-tight text-zinc-300">
-                  Trenutno zatvoreno
-                </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
-                  Radi samo glavni red. Druga linija otvara se za narudžbe ili u najvećoj gužvi.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-2 flex items-baseline gap-2.5">
-                <span className="font-mono-num text-2xl font-semibold tracking-tight text-white">
-                  {stageMeta.waitText}
-                </span>
-                <span className="text-sm font-medium text-zinc-300">
-                  {stageMeta.label}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {!isClosedCard && (
-            <span
-              className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-semibold ${tone.badge}`}
-            >
-              {stageMeta.shortLabel}
-            </span>
-          )}
+    <>
+      <button
+        type="button"
+        onClick={openSheet}
+        disabled={isMenzaClosed}
+        className="group flex flex-col justify-between gap-2.5 p-4 text-left transition-colors hover:bg-[var(--surface-raised)] disabled:cursor-default disabled:hover:bg-transparent"
+      >
+        <div className="flex w-full items-baseline justify-between gap-2">
+          <span className="font-display text-[13px] font-bold text-[var(--fg)]">
+            {isLine2 ? "Red 2" : "Red 1"}
+          </span>
+          <span className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+            {lineSub}
+          </span>
         </div>
 
-        {/* Line 2 active mode badge */}
-        {isLine2 && !isClosedCard && (
-          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-300">
-            <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
-            <span>{LINE_2_MODES[line2Mode].label}</span>
+        {isClosedLine ? (
+          <div className="space-y-1 py-1">
+            <p className="font-display text-xl font-bold leading-none text-[var(--fg-muted)]">
+              Zatvoreno
+            </p>
+            <p className="text-xs leading-snug text-[var(--fg-subtle)]">
+              Radi samo glavni red
+            </p>
           </div>
-        )}
-
-        {/* 4-segment queue meter */}
-        {!isClosedCard && (
-          <div className="mt-3.5 grid grid-cols-4 gap-1.5" aria-label={`Razina gužve ${stage + 1} od 4`}>
-            {[0, 1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className={`h-1.5 rounded-full transition-colors ${
-                  idx <= stage ? tone.bar : "bg-white/[0.07]"
-                }`}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Metadata row (hidden when entire menza is closed) */}
-        {!isMenzaClosed && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
-                {formatRelativeMin(state?.last_report_at ?? null)}
-              </span>
-              <span className="tabular">
-                {CONFIDENCE_TEXT[state?.confidence_label ?? "estimate"]}
-                {state && state.recent_report_count > 0
-                  ? ` • ${state.recent_report_count} ${
-                      state.recent_report_count === 1 ? "prijava" : "prijave"
-                    }`
-                  : ""}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.08]"
+        ) : (
+          <div className="space-y-1.5">
+            <p
+              className="font-display text-2xl font-bold leading-none tracking-tight tabular"
+              style={{ color }}
             >
-              {isClosedCard ? "Otvorio se?" : "Prijavi stanje"}
-              {expanded ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* 1-tap quick confirmation bar when live & open */}
-        {!isClosedCard && state?.is_live && !expanded && (
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
-            <span className="text-[11px] text-zinc-400">U menzi si?</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => submitReport(stage, isLine2 ? line2Mode : undefined)}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
-              >
-                <Check className="h-3.5 w-3.5" />
-                Točno
-              </button>
-              {stage > 0 && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() =>
-                    submitReport((stage - 1) as QueueStage, isLine2 ? line2Mode : undefined)
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.08] disabled:opacity-50"
-                >
-                  <TrendingDown className="h-3.5 w-3.5" />
-                  Kraći
-                </button>
-              )}
-              {stage < 3 && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() =>
-                    submitReport((stage + 1) as QueueStage, isLine2 ? line2Mode : undefined)
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.08] disabled:opacity-50"
-                >
-                  <TrendingUp className="h-3.5 w-3.5" />
-                  Dulji
-                </button>
-              )}
+              {stageMeta.waitText}
+            </p>
+            <p className="truncate text-xs text-[var(--fg-muted)]">
+              {stageMeta.label}
+            </p>
+            <div
+              className="grid grid-cols-4 gap-1 pt-0.5"
+              aria-label={`Razina gužve ${stage + 1} od 4`}
+            >
+              {[0, 1, 2, 3].map((idx) => (
+                <span
+                  key={idx}
+                  className="h-1 rounded-sm transition-colors"
+                  style={{
+                    backgroundColor:
+                      idx <= stage ? color : "var(--border-strong)",
+                  }}
+                />
+              ))}
             </div>
           </div>
         )}
-      </div>
 
-      {/* Expandable report drawer */}
-      {expanded && !isMenzaClosed && (
-        <div className="border-t border-white/[0.08] bg-[#0D0D10] p-4">
+        <div className="flex w-full items-center justify-between gap-2 pt-0.5 font-mono-num text-[10px]">
+          <span className="truncate text-[var(--fg-subtle)]">
+            {isClosedLine ? "Otvorio se?" : freshness}
+          </span>
+          <span className="shrink-0 text-[var(--brand-fg)] group-hover:underline">
+            Prijavi ›
+          </span>
+        </div>
+      </button>
+
+      <BottomSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title={isLine2 ? "Prijavi stanje · Red 2" : "Prijavi stanje · Red 1"}
+        subtitle="Jedan dodir odmah ažurira procjenu za ostale studente."
+      >
+        <div className="space-y-4">
           {isLine2 && (
-            <div className="mb-3">
-              <p className="mb-2 text-xs font-medium text-zinc-400">
-                Status druge linije
+            <div className="space-y-1.5">
+              <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                Način rada druge linije
               </p>
               <div className="grid grid-cols-3 gap-1.5">
                 {(["closed", "orders", "both_open"] as Line2Mode[]).map((mode) => (
                   <button
                     key={mode}
                     type="button"
+                    disabled={submitting}
                     onClick={() => {
                       setSelectedMode(mode);
                       if (mode === "closed") {
                         submitReport(0, "closed");
                       }
                     }}
-                    disabled={submitting}
-                    className={`rounded-lg border px-2 py-2 text-center text-xs font-medium transition ${
+                    className={`rounded-xl border px-2 py-2 text-center text-xs font-medium transition disabled:opacity-50 ${
                       selectedMode === mode
                         ? "accent-pill"
-                        : "border-white/10 bg-[#151519] text-zinc-300 hover:bg-[#1C1C22]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
                     }`}
                   >
                     {LINE_2_MODES[mode].label}
@@ -330,43 +211,91 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
             </div>
           )}
 
+          {!isClosedLine && state?.is_live && (!isLine2 || selectedMode === line2Mode) && (
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+              <span className="text-xs text-[var(--fg-muted)]">
+                Trenutno: <strong className="text-[var(--fg)]">{stageMeta.waitText}</strong>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => submitReport(stage, isLine2 ? line2Mode : undefined)}
+                  className="accent-pill inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium disabled:opacity-50"
+                >
+                  <IconCheck className="h-3 w-3" />
+                  Točno
+                </button>
+                {stage > 0 && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() =>
+                      submitReport((stage - 1) as QueueStage, isLine2 ? line2Mode : undefined)
+                    }
+                    className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-50"
+                  >
+                    Kraći
+                  </button>
+                )}
+                {stage < 3 && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() =>
+                      submitReport((stage + 1) as QueueStage, isLine2 ? line2Mode : undefined)
+                    }
+                    className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-50"
+                  >
+                    Dulji
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {(!isLine2 || selectedMode !== "closed") && (
-            <>
-              <p className="mb-2 text-xs font-medium text-zinc-400">
-                Dokle je red? (1 klik za prijavu)
+            <div className="space-y-1.5">
+              <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                Dokle je red?
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
                 {([0, 1, 2, 3] as QueueStage[]).map((s) => {
                   const m = QUEUE_STAGES[s];
-                  const t = TONE_STYLES[m.tone];
+                  const c = TONE_COLOR[m.tone];
                   return (
                     <button
                       key={s}
                       type="button"
                       disabled={submitting}
                       onClick={() => submitReport(s)}
-                      className="flex flex-col items-start rounded-xl border border-white/10 bg-[#141418] p-3 text-left transition hover:border-white/20 hover:bg-[#1A1A20] disabled:opacity-50"
+                      className="flex w-full items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-left transition hover:border-[var(--brand-border)] hover:bg-[var(--surface-raised)] disabled:opacity-50"
                     >
-                      <div className="flex w-full items-center justify-between">
-                        <span className="font-mono-num text-sm font-semibold text-white">
-                          {m.waitText}
+                      <span className="inline-flex items-center gap-2.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: c }}
+                        />
+                        <span className="text-sm font-medium text-[var(--fg)]">
+                          {m.label}
                         </span>
-                        <span className={`h-2 w-2 rounded-full ${t.dot}`} />
-                      </div>
-                      <span className="mt-1 text-xs text-zinc-300">{m.label}</span>
+                      </span>
+                      <span className="font-mono-num text-xs text-[var(--fg-muted)]">
+                        {m.waitText}
+                      </span>
                     </button>
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
 
-          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-zinc-500">
-            <MapPin className="h-3 w-3 shrink-0" />
-            Provjerava GPS (Menza puna težina, Dom meka težina).
+          <p className="flex items-center gap-1.5 text-[11px] text-[var(--fg-subtle)]">
+            <IconPin className="h-3.5 w-3.5 shrink-0" />
+            GPS potvrda: puna težina u menzi, meka u krugu doma.
           </p>
         </div>
-      )}
-    </section>
+      </BottomSheet>
+    </>
   );
 }

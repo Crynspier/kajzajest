@@ -247,9 +247,19 @@ function splitAndNormalizeWindows(
     .filter((w) => w.is_orders || w.meal_period === "orders")
     .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
 
+  const CLEAN_MEAL_LABELS: Record<string, string> = {
+    breakfast: "Doručak",
+    lunch: "Ručak",
+    dinner: "Večera",
+  };
+
   const mealWindows = rawWindows
     .filter((w) => ["breakfast", "lunch", "dinner"].includes(w.meal_period))
-    .map((w) => ({ ...w, is_orders: false }))
+    .map((w) => ({
+      ...w,
+      label: CLEAN_MEAL_LABELS[w.meal_period] ?? w.label,
+      is_orders: false,
+    }))
     .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
 
   // Ensure continuous meal spans: each meal runs right up until the next meal starts (or closeTime)

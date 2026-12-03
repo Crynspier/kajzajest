@@ -1,19 +1,108 @@
 @import "tailwindcss";
 
+/* Self-hosted font faces (latin + latin-ext for čćđšž) */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-hyperlegible-400-latin-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-hyperlegible-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-hyperlegible-700-latin-ext.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("/fonts/atkinson-hyperlegible-700-latin.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("/fonts/fragment-mono-400-latin-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("/fonts/fragment-mono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-raised: #18181c;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --fg: #fafafa;
-  --fg-muted: #a1a1aa;
-  --fg-subtle: #71717a;
+  --bg: #0e0e0d;
+  --surface: #151412;
+  --surface-raised: #1c1b18;
+  --fg: #f2efe9;
+  --fg-muted: #a09a90;
+  --fg-subtle: #6e6960;
+  --border: #272521;
+  --border-strong: #3a3630;
   --brand: #2f7d52;
-  --brand-fg: #6ee7a8;
-  --brand-soft: rgba(47, 125, 82, 0.16);
-  --brand-border: rgba(47, 125, 82, 0.4);
+  --brand-fg: #72e3a4;
+  --brand-soft: rgba(47, 125, 82, 0.14);
+  --brand-border: rgba(47, 125, 82, 0.38);
   --brand-solid-fg: #ffffff;
+  --q-low: #4ade80;
+  --q-lime: #a3e635;
+  --q-med: #f59e0b;
+  --q-red: #f87171;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
@@ -26,10 +115,15 @@ html {
 body {
   background-color: var(--bg);
   color: var(--fg);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-family: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
   min-height: 100dvh;
   overflow-x: hidden;
-  transition: background-color 180ms ease;
+  transition: background-color 180ms var(--ease-settle), color 180ms var(--ease-settle);
+}
+
+.font-display {
+  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  letter-spacing: -0.025em;
 }
 
 .tabular {
@@ -37,50 +131,65 @@ body {
 }
 
 .font-mono-num {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-family: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 
-.surface-card {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-}
+@layer components {
+  /* Primary framed panel — used sparingly (max 1-2 per view) */
+  .surface-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
 
-.surface-raised {
-  background-color: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
+  .surface-raised {
+    background-color: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
 
-.accent-pill {
-  background-color: var(--brand-soft);
-  border: 1px solid var(--brand-border);
-  color: var(--brand-fg);
-}
+  /* Hairline section rule (No-Boxes-in-Boxes) */
+  .hairline-section {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
 
-.accent-btn {
-  background-color: var(--brand);
-  color: var(--brand-solid-fg);
-}
+  .accent-pill {
+    background-color: var(--brand-soft);
+    border: 1px solid var(--brand-border);
+    color: var(--brand-fg);
+  }
 
-.accent-btn:hover {
-  filter: brightness(0.92);
-}
+  .accent-btn {
+    background-color: var(--brand);
+    color: var(--brand-solid-fg);
+  }
 
-.accent-text {
-  color: var(--brand-fg);
-}
+  .accent-btn:hover {
+    filter: brightness(0.92);
+  }
 
-.accent-bg {
-  background-color: var(--brand);
+  .accent-text {
+    color: var(--brand-fg);
+  }
+
+  .accent-bg {
+    background-color: var(--brand);
+  }
 }
 
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #27272a transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }

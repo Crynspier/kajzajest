@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronRight, Flame, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { IconChevronRight, IconFlame } from "@/components/Icons";
 import { FACULTY_LABELS, type Faculty } from "@/lib/constants";
 
 interface LeaderboardEntry {
@@ -55,22 +55,24 @@ export default function LjestvicaPage() {
 
   const foiSjeverTotal = facultySummary.foi + facultySummary.sjever;
   const foiPct =
-    foiSjeverTotal > 0 ? Math.round((facultySummary.foi / foiSjeverTotal) * 100) : 50;
-  const sjeverPct = 100 - foiPct;
+    foiSjeverTotal > 0
+      ? Math.round((facultySummary.foi / foiSjeverTotal) * 100)
+      : 0;
+  const sjeverPct = foiSjeverTotal > 0 ? 100 - foiPct : 0;
 
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 pt-4">
+    <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:px-6 md:pt-7">
       <header>
-        <h1 className="text-lg font-semibold tracking-tight text-white">
+        <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
           Ljestvica doprinosa
         </h1>
-        <p className="text-xs text-zinc-500">
-          Bodovi se dobivaju samo za potvrđene i točne prijave (max 80/dan).
+        <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
+          Bodovi se dodjeljuju samo za potvrđene i točne prijave (do 80 dnevno).
         </p>
       </header>
 
-      {/* Period toggle */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+      {/* Underlined period tabs */}
+      <div className="flex items-center gap-6 border-b border-[var(--border)]">
         {(
           [
             { key: "week", label: "Ovaj tjedan" },
@@ -81,10 +83,10 @@ export default function LjestvicaPage() {
             key={t.key}
             type="button"
             onClick={() => setPeriod(t.key)}
-            className={`rounded-lg py-2 text-xs font-medium transition ${
+            className={`border-b-2 pb-2.5 pt-1 font-display text-sm font-bold transition ${
               period === t.key
-                ? "accent-pill"
-                : "border border-transparent text-zinc-400 hover:text-zinc-200"
+                ? "border-[var(--brand)] text-[var(--fg)]"
+                : "border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]"
             }`}
           >
             {t.label}
@@ -92,134 +94,157 @@ export default function LjestvicaPage() {
         ))}
       </div>
 
-      {/* FOI vs Sjever subtle comparison bar */}
-      <section className="surface-card p-3.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-zinc-200">
-            FOI <span className="font-mono-num text-zinc-400">({facultySummary.foi})</span>
+      {/* Single primary framed panel: FOI vs Sjever */}
+      <section className="surface-card p-4">
+        <div className="flex items-baseline justify-between text-sm">
+          <span>
+            <strong className="font-display font-bold text-[var(--fg)]">FOI</strong>{" "}
+            <span className="font-mono-num text-xs text-[var(--fg-muted)]">
+              {facultySummary.foi}
+            </span>
           </span>
-          <span className="text-[11px] text-zinc-500">
-            {period === "week" ? "Tjedni omjer" : "Ukupni omjer"}
+          <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+            {foiSjeverTotal > 0
+              ? period === "week"
+                ? "Tjedni omjer"
+                : "Ukupni omjer"
+              : "Čeka prve bodove"}
           </span>
-          <span className="font-semibold text-zinc-200">
-            <span className="font-mono-num text-zinc-400">({facultySummary.sjever})</span>{" "}
-            Sjever
+          <span>
+            <span className="font-mono-num text-xs text-[var(--fg-muted)]">
+              {facultySummary.sjever}
+            </span>{" "}
+            <strong className="font-display font-bold text-[var(--fg)]">
+              Sjever
+            </strong>
           </span>
         </div>
-        <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-white/[0.06]">
-          <div
-            className="accent-bg transition-all"
-            style={{ width: `${foiPct}%` }}
-          />
-          <div
-            className="bg-zinc-400 transition-all"
-            style={{ width: `${sjeverPct}%` }}
-          />
+
+        <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+          {foiSjeverTotal > 0 && (
+            <>
+              <div
+                className="accent-bg transition-all"
+                style={{ width: `${foiPct}%` }}
+              />
+              <div
+                className="bg-[var(--fg-subtle)] transition-all"
+                style={{ width: `${sjeverPct}%` }}
+              />
+            </>
+          )}
         </div>
       </section>
 
       {/* Faculty filter chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {(["all", "foi", "sjever", "other"] as const).map((f) => (
           <button
             key={f}
             type="button"
             onClick={() => setFaculty(f)}
-            className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-full border px-3 py-1 font-mono-num text-[11px] transition ${
               faculty === f
-                ? "border-white/25 bg-white/10 text-white"
-                : "border-white/[0.08] bg-[#111114] text-zinc-400 hover:text-zinc-200"
+                ? "accent-pill"
+                : "border-[var(--border)] bg-transparent text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
             }`}
           >
-            {f === "all" ? "Svi fakulteti" : FACULTY_LABELS[f].label}
+            {f === "all" ? "Svi" : FACULTY_LABELS[f].short}
           </button>
         ))}
       </div>
 
-      {/* Leaderboard list */}
-      <section className="space-y-2">
+      {/* Leaderboard hairline list */}
+      <section className="border-t border-[var(--border)]">
         {loading ? (
-          <div className="space-y-2">
+          <div className="divide-y divide-[var(--border)]">
             {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-16 animate-pulse rounded-xl border border-white/[0.06] bg-[#111114]"
-              />
+              <div key={i} className="flex items-center justify-between py-3.5">
+                <div className="h-4 w-44 animate-pulse rounded bg-[var(--surface)]" />
+                <div className="h-4 w-10 animate-pulse rounded bg-[var(--surface)]" />
+              </div>
             ))}
           </div>
         ) : entries.length === 0 ? (
-          <div className="surface-card flex flex-col items-center gap-2 py-10 text-center">
-            <Trophy className="h-7 w-7 text-zinc-600" />
-            <p className="text-sm font-medium text-zinc-300">
-              Ljestvica je trenutno prazna
-            </p>
-            <p className="max-w-xs text-xs text-zinc-500">
-              Budi prvi koji prijavi stanje gužve ili kolače u menzi i preuzmi #1!
-            </p>
+          <div className="flex flex-col items-start justify-between gap-3 py-6 sm:flex-row sm:items-center">
+            <div>
+              <p className="font-display text-base font-bold text-[var(--fg)]">
+                Ljestvica je trenutno prazna
+              </p>
+              <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
+                Prijavi stanje gužve ili kolače na pultu i preuzmi prvo mjesto.
+              </p>
+            </div>
+            <Link
+              href="/"
+              className="accent-pill shrink-0 rounded-full px-4 py-1.5 font-mono-num text-xs"
+            >
+              Prijavi prvi →
+            </Link>
           </div>
         ) : (
-          entries.map((entry) => (
-            <Link
-              key={entry.id}
-              href={`/u/${entry.handle}`}
-              className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#121216] px-3.5 py-2.5 transition hover:border-white/15 hover:bg-[#16161C]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className={`w-6 text-center font-mono-num text-sm font-semibold ${
-                    entry.rank === 1
-                      ? "text-amber-300"
-                      : entry.rank === 2
-                        ? "text-zinc-200"
-                        : entry.rank === 3
-                          ? "text-amber-600"
-                          : "text-zinc-500"
-                  }`}
-                >
-                  {entry.rank}
-                </span>
+          <div className="divide-y divide-[var(--border)]">
+            {entries.map((entry) => (
+              <Link
+                key={entry.id}
+                href={`/u/${entry.handle}`}
+                className="group flex items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--surface)]/50"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`w-6 font-mono-num text-xs ${
+                      entry.rank === 1
+                        ? "text-[var(--q-med)]"
+                        : "text-[var(--fg-subtle)]"
+                    }`}
+                  >
+                    {String(entry.rank).padStart(2, "0")}
+                  </span>
 
-                <Avatar
-                  name={entry.public_name}
-                  imageUrl={entry.public_avatar_url}
-                  isAnonymous={entry.is_anonymous}
-                  size="sm"
-                />
+                  <Avatar
+                    name={entry.public_name}
+                    imageUrl={entry.public_avatar_url}
+                    isAnonymous={entry.is_anonymous}
+                    size="sm"
+                  />
 
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-zinc-100">
-                    {entry.public_name}
-                  </p>
-                  <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                    <span>{entry.level.title}</span>
-                    {entry.public_faculty && (
-                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
-                        {FACULTY_LABELS[entry.public_faculty].short}
-                      </span>
-                    )}
-                    {entry.streak_days >= 2 && (
-                      <span className="inline-flex items-center gap-0.5 text-amber-400/90">
-                        <Flame className="h-3 w-3" />
-                        {entry.streak_days}d
-                      </span>
-                    )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[var(--fg)] group-hover:text-[var(--brand-fg)]">
+                      {entry.public_name}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--fg-subtle)]">
+                      <span>{entry.level.title}</span>
+                      {entry.public_faculty && (
+                        <span className="font-mono-num">
+                          · {FACULTY_LABELS[entry.public_faculty].short}
+                        </span>
+                      )}
+                      {entry.streak_days >= 2 && (
+                        <span className="inline-flex items-center gap-0.5 font-mono-num text-[var(--q-med)]">
+                          <IconFlame className="h-3 w-3" />
+                          {entry.streak_days}d
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <div className="text-right">
-                  <p className="font-mono-num text-sm font-semibold text-white">
-                    {period === "week" ? entry.points_week : entry.points_total}
-                  </p>
-                  <p className="text-[10px] text-zinc-500">
-                    {entry.accuracy_pct !== null ? `${entry.accuracy_pct}% toč.` : "bod."}
-                  </p>
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="text-right">
+                    <p className="font-mono-num text-sm text-[var(--fg)]">
+                      {period === "week" ? entry.points_week : entry.points_total}
+                    </p>
+                    <p className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                      {entry.accuracy_pct !== null
+                        ? `${entry.accuracy_pct}% toč.`
+                        : "bod."}
+                    </p>
+                  </div>
+                  <IconChevronRight className="h-4 w-4 text-[var(--fg-subtle)]" />
                 </div>
-                <ChevronRight className="h-4 w-4 text-zinc-600" />
-              </div>
-            </Link>
-          ))
+              </Link>
+            ))}
+          </div>
         )}
       </section>
     </main>
