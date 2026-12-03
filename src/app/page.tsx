@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { BrandLogo } from "@/components/BrandLogo";
 import { CrowdCard } from "@/components/CrowdCard";
 import { GroupedMenuList } from "@/components/GroupedMenuList";
+import { HourlyCrowdChart } from "@/components/HourlyCrowdChart";
 import {
   IconCheck,
   IconMoon,
@@ -18,6 +19,7 @@ import {
   IconX,
 } from "@/components/Icons";
 import { InstallBanner } from "@/components/InstallBanner";
+import { OrdersCountdown } from "@/components/OrdersCountdown";
 import { LINE_2_MODES, QUEUE_STAGES, type QueueStage } from "@/lib/constants";
 import { SURFACE_TONES } from "@/lib/themes";
 
@@ -26,6 +28,18 @@ function formatCountdownClock(mins: number | null): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function formatZagrebHHMM(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("hr-HR", {
+    timeZone: "Europe/Zagreb",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
 }
 
 function toMinutes(hhmm: string): number {
@@ -365,15 +379,23 @@ export default function HomePage() {
                 {/* Clear Orders status bar inside Hero */}
                 {schedule.orders.active && schedule.orders.current ? (
                   <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3 py-2 text-xs">
-                    <span className="inline-flex items-center gap-2 font-medium text-[var(--brand-fg)]">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-medium text-[var(--brand-fg)]">
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: "var(--brand-fg)" }}
                       />
-                      <span>
-                        Narudžbe otvorene{" "}
+                      <span className="truncate">
+                        Narudžbe{" "}
                         <span className="font-mono-num">
-                          · do {schedule.orders.current.end}
+                          ·{" "}
+                          <OrdersCountdown
+                            zagrebDate={schedule.zagrebDate}
+                            endTime={schedule.orders.current.end}
+                            onExpire={() =>
+                              void refreshLive({ includeMe: false, force: true })
+                            }
+                          />{" "}
+                          do {schedule.orders.current.end}
                         </span>
                       </span>
                     </span>
@@ -486,7 +508,12 @@ export default function HomePage() {
                 />
                 <span className="truncate">
                   {live.checkIn.active
-                    ? `Potvrđeno · ${live.checkIn.zone === "menza" ? "U menzi" : "Zona doma"}`
+                    ? (() => {
+                        const until = formatZagrebHHMM(live.checkIn.expires_at);
+                        return until
+                          ? `Check-in aktivan · ocjenjivanje do ${until}`
+                          : "Check-in aktivan · ocjenjivanje otključano";
+                      })()
                     : "U menzi si ili u domu?"}
                 </span>
               </div>
@@ -509,6 +536,18 @@ export default function HomePage() {
                 </button>
               )}
             </div>
+          )}
+
+          {/* Typical hourly crowd profile for today */}
+          {live.hourlyCrowd.length > 0 && (
+            <HourlyCrowdChart
+              points={live.hourlyCrowd}
+              currentHour={
+                schedule?.zagrebTime
+                  ? Number(schedule.zagrebTime.split(":")[0])
+                  : null
+              }
+            />
           )}
 
           {/* Dev-only GPS Simulator strip */}

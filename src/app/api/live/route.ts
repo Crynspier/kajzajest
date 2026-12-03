@@ -53,9 +53,8 @@ export async function GET() {
         .limit(120),
       db
         .from("historical_crowd_profile")
-        .select("line_code, avg_stage")
-        .eq("day_of_week", z.dayOfWeek)
-        .eq("slot_15m", z.slot15m),
+        .select("line_code, slot_15m, avg_stage")
+        .eq("day_of_week", z.dayOfWeek),
       db
         .from("daily_menu_entries")
         .select(
@@ -95,6 +94,7 @@ export async function GET() {
             changeCount: 0,
           })),
           lines: { line_1: null, line_2: null },
+          hourlyCrowd: [],
           weekEntries: [],
           weekMenuChanges: [],
           pultCatalog: [],
@@ -112,9 +112,35 @@ export async function GET() {
     );
 
     const reports = reportsRes.data ?? [];
+    const histRows = histRes.data ?? [];
     const histMap = new Map<string, number>();
-    for (const h of histRes.data ?? []) {
-      histMap.set(h.line_code, Number(h.avg_stage));
+    const hourlyBuckets = new Map<number, { sum: number; count: number }>();
+
+    for (const h of histRows) {
+      const stageVal = Number(h.avg_stage);
+      if (h.slot_15m === z.slot15m) {
+        histMap.set(h.line_code, stageVal);
+      }
+      if (h.line_code === "line_1") {
+        const hr = Math.floor(Number(h.slot_15m) / 4);
+        const bucket = hourlyBuckets.get(hr) ?? { sum: 0, count: 0 };
+        bucket.sum += stageVal;
+        bucket.count += 1;
+        hourlyBuckets.set(hr, bucket);
+      }
+    }
+
+    const openHour = Number(schedule.openTime.split(":")[0] || 8);
+    const closeHour = Math.min(22, Number(schedule.closeTime.split(":")[0] || 22));
+    const hourlyCrowd: Array<{ hour: number; avgStage: number }> = [];
+    for (let hr = openHour; hr < closeHour; hr += 1) {
+      const b = hourlyBuckets.get(hr);
+      if (b && b.count > 0) {
+        hourlyCrowd.push({
+          hour: hr,
+          avgStage: Number((b.sum / b.count).toFixed(2)),
+        });
+      }
     }
 
     const line1State = computeLiveCrowdState(
@@ -184,6 +210,7 @@ export async function GET() {
           line_1: { line_code: "line_1", ...line1State },
           line_2: { line_code: "line_2", ...line2State },
         },
+        hourlyCrowd,
         weekEntries,
         weekMenuChanges,
         pultCatalog,

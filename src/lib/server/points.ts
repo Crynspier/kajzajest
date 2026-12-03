@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GPS_RULES, type GpsZone, POINTS } from "@/lib/constants";
-import { getZagrebParts } from "@/lib/schedule";
+import { getZagrebMidnightIso, getZagrebParts } from "@/lib/schedule";
 
 /**
  * Records or reuses a recent check-in (deduped within 10 minutes) so check_ins
- * never bloats from repeated taps while still extending the 2-hour rating window.
+ * never bloats from repeated taps while still extending the 45-minute rating window.
  */
 export async function recordCheckInDeduped(
   admin: SupabaseClient,
@@ -14,7 +14,7 @@ export async function recordCheckInDeduped(
 ): Promise<{ expiresAt: string; reused: boolean }> {
   const tenMinAgoIso = new Date(now.getTime() - 10 * 60_000).toISOString();
   const expiresAt = new Date(
-    now.getTime() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
+    now.getTime() + GPS_RULES.CHECKIN_WINDOW_MINUTES * 60_000
   ).toISOString();
 
   const { data: recent } = await admin
@@ -51,7 +51,7 @@ export async function awardPointsWithCap(
   if (requestedPoints <= 0) return 0;
 
   const { zagrebDate } = getZagrebParts(new Date());
-  const dayStartIso = `${zagrebDate}T00:00:00+01:00`;
+  const dayStartIso = getZagrebMidnightIso(zagrebDate);
 
   const { data: todayRows } = await admin
     .from("point_ledger")

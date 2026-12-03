@@ -76,6 +76,11 @@ export interface LineStatePayload extends ComputedCrowdState {
   line_code: LineCode;
 }
 
+export interface HourlyCrowdPoint {
+  hour: number;
+  avgStage: number;
+}
+
 interface PublicLivePayload {
   loading: boolean;
   needsMigration: boolean;
@@ -86,6 +91,7 @@ interface PublicLivePayload {
     line_1: LineStatePayload | null;
     line_2: LineStatePayload | null;
   };
+  hourlyCrowd: HourlyCrowdPoint[];
   weekEntries: DailyMenuEntry[];
   weekMenuChanges: MenuChangeItem[];
   pultCatalog: DishCatalogItem[];
@@ -111,6 +117,7 @@ export interface LiveDataState {
     line_1: LineStatePayload | null;
     line_2: LineStatePayload | null;
   };
+  hourlyCrowd: HourlyCrowdPoint[];
   entries: DailyMenuEntry[];
   menuChanges: MenuChangeItem[];
   pultCatalog: DishCatalogItem[];
@@ -212,6 +219,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     schedule: null,
     weekDays: [],
     lines: { line_1: null, line_2: null },
+    hourlyCrowd: [],
     weekEntries: [],
     weekMenuChanges: [],
     pultCatalog: [],
@@ -287,6 +295,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           schedule: data.schedule ?? null,
           weekDays: data.weekDays ?? [],
           lines: data.lines ?? { line_1: null, line_2: null },
+          hourlyCrowd: data.hourlyCrowd ?? [],
           weekEntries: data.weekEntries ?? data.entries ?? [],
           weekMenuChanges: data.weekMenuChanges ?? data.menuChanges ?? [],
           pultCatalog: data.pultCatalog ?? [],
@@ -347,6 +356,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedDate: activeDate,
       weekDays: pub.weekDays,
       lines: pub.lines,
+      hourlyCrowd: pub.hourlyCrowd,
       entries,
       menuChanges,
       pultCatalog: pub.pultCatalog,
@@ -660,8 +670,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       toast(
         data.zone === "menza"
-          ? `Lokacija potvrđena: U menzi (~${data.distanceMeters} m). Check-in aktivan 2h!`
-          : `Lokacija potvrđena: Zona doma (~${data.distanceMeters} m). Check-in aktivan 2h!`,
+          ? `Lokacija potvrđena (~${data.distanceMeters} m). Ocjenjivanje otključano 45 min.`
+          : `Lokacija potvrđena: Zona doma (~${data.distanceMeters} m). Ocjenjivanje otključano 45 min.`,
         "success"
       );
       await refreshMeState();

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { classifyGpsZone } from "@/lib/algorithms";
 import { MENZA_COORDS, POINTS } from "@/lib/constants";
-import { getZagrebParts } from "@/lib/schedule";
+import { getZagrebMidnightIso, getZagrebParts } from "@/lib/schedule";
 import {
   awardPointsWithCap,
   ensureUserProfile,
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
     await ensureUserProfile(admin, user);
 
-    // Check active 2-hour check-in first (allows rating right after leaving menza)
+    // Check active 45-minute check-in first (allows rating right after leaving menza)
     const { data: activeCheckIn } = await admin
       .from("check_ins")
       .select("id, expires_at")
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Za ocjenu jela potrebna je potvrda lokacije u menzi (vrijedi 2 sata nakon check-ina).",
+              "Za ocjenu jela potrebna je potvrda lokacije u menzi (vrijedi 45 minuta nakon check-ina).",
             needsCheckIn: true,
           },
           { status: 403 }
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Ocjenjivanje jela dostupno je samo studentima koji su danas bili u menzi/domu (unutar zadnja 2 sata).",
+              "Ocjenjivanje jela dostupno je samo studentima koji su bili u menzi/domu unutar zadnjih 45 minuta.",
             needsCheckIn: true,
           },
           { status: 403 }
@@ -206,7 +206,7 @@ export async function POST(request: Request) {
         .select("id", { count: "exact", head: true })
         .eq("user_id", user.id)
         .eq("reason", "dish_rating")
-        .gte("created_at", `${zagrebDate}T00:00:00+01:00`);
+        .gte("created_at", getZagrebMidnightIso(zagrebDate));
 
       if ((count ?? 0) < POINTS.MAX_RATED_DISHES_REWARDED_PER_DAY) {
         pointsAwarded = await awardPointsWithCap(

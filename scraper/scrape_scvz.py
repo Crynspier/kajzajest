@@ -419,8 +419,10 @@ def compute_meal_discrepancies(
                     }
                 )
 
-        # Detect dishes removed from official SCVZ menu mid-week
-        if had_prior_official and len(incoming_ids) > 0:
+        # Detect dishes removed from official SCVZ menu mid-week.
+        # Guard against truncated/broken HTML scrapes wiping a populated meal period.
+        min_safe_incoming = 1 if len(prev_map) <= 3 else max(2, len(prev_map) // 3)
+        if had_prior_official and len(incoming_ids) >= min_safe_incoming:
             for prev_dish_id, prev_row in prev_map.items():
                 if prev_dish_id not in incoming_ids:
                     removed_rows.append(prev_row)

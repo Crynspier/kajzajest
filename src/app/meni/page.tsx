@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useApp } from "@/components/AppProvider";
+import { type DailyMenuEntry, useApp } from "@/components/AppProvider";
 import { BottomSheet } from "@/components/BottomSheet";
 import { DishRow } from "@/components/DishRow";
 import { GroupedMenuList } from "@/components/GroupedMenuList";
+import { OrdersCountdown } from "@/components/OrdersCountdown";
 import {
   IconCheck,
   IconLock,
@@ -176,7 +177,7 @@ export default function MeniPage() {
   }, [live.entries, search]);
 
   const pultEntriesByDishId = useMemo(() => {
-    const map = new Map<string, (typeof live.entries)[number]>();
+    const map = new Map<string, DailyMenuEntry>();
     for (const e of live.entries) {
       if (
         e.meal_period === "all_day" &&
@@ -510,15 +511,20 @@ export default function MeniPage() {
       tabPermission?.allowed &&
       live.schedule?.orders.current ? (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3.5 py-2.5 text-xs text-[var(--brand-fg)]">
-          <span className="inline-flex items-center gap-2 font-medium">
+          <span className="inline-flex min-w-0 items-center gap-2 font-medium">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ backgroundColor: "var(--brand-fg)" }}
             />
-            Narudžbe su trenutno otvorene
+            <span className="truncate">Narudžbe otvorene</span>
           </span>
-          <span className="font-mono-num text-[11px]">
-            do {live.schedule.orders.current.end}
+          <span className="shrink-0 whitespace-nowrap font-mono-num text-[11px]">
+            <OrdersCountdown
+              zagrebDate={live.schedule.zagrebDate}
+              endTime={live.schedule.orders.current.end}
+              onExpire={() => void refreshLive({ includeMe: false, force: true })}
+            />{" "}
+            · do {live.schedule.orders.current.end}
           </span>
         </div>
       ) : tabPermission && !tabPermission.allowed ? (

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentWeekDays, getZagrebParts } from "@/lib/schedule";
+import { getCurrentWeekDays, getZagrebMidnightIso, getZagrebParts } from "@/lib/schedule";
 import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     const now = new Date();
     const { zagrebDate } = getZagrebParts(now);
     const weekSlots = getCurrentWeekDays(zagrebDate);
-    const weekStartIso = `${weekSlots[0].date}T00:00:00+01:00`;
+    const weekStartIso = getZagrebMidnightIso(weekSlots[0].date);
 
     const isRegistered = Boolean(
       !user.is_anonymous &&

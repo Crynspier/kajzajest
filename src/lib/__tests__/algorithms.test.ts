@@ -13,6 +13,8 @@ import {
   canConfirmMealPeriod,
   DEFAULT_SCHEDULE_RULES,
   getCurrentWeekDays,
+  getZagrebInstantMs,
+  getZagrebMidnightIso,
   resolveScheduleStatus,
 } from "../schedule";
 import { _resetRateLimitsForTest, checkRateLimit } from "../server/rateLimit";
@@ -215,6 +217,22 @@ describe("Zagreb schedule resolution & active-window confirmation lock", () => {
     assert.equal(days[0].shortLabel, "Pon");
     assert.equal(days[2].isToday, true);
     assert.equal(days[6].date, "2026-12-06"); // Sunday
+  });
+
+  it("computes DST-accurate Zagreb midnight and order cutoff timestamps", () => {
+    // Winter (CET = UTC+1): 2026-12-03 00:00 Zagreb == 2026-12-02T23:00:00.000Z
+    assert.equal(getZagrebMidnightIso("2026-12-03"), "2026-12-02T23:00:00.000Z");
+    assert.equal(
+      new Date(getZagrebInstantMs("2026-12-03", "17:30")).toISOString(),
+      "2026-12-03T16:30:00.000Z"
+    );
+
+    // Summer (CEST = UTC+2): 2026-07-15 00:00 Zagreb == 2026-07-14T22:00:00.000Z
+    assert.equal(getZagrebMidnightIso("2026-07-15"), "2026-07-14T22:00:00.000Z");
+    assert.equal(
+      new Date(getZagrebInstantMs("2026-07-15", "17:30")).toISOString(),
+      "2026-07-15T15:30:00.000Z"
+    );
   });
 });
 

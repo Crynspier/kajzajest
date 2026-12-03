@@ -191,7 +191,7 @@ export async function POST(request: Request) {
       throw insertErr ?? new Error("Insert crowd_reports failed");
     }
 
-    // Refresh 2-hour check-in window (deduped within 10 min)
+    // Refresh 45-minute check-in window (deduped within 10 min)
     await recordCheckInDeduped(admin, user.id, gps, now);
 
     // Consensus & anti-troll trust evaluation + points

@@ -323,6 +323,66 @@ export function getZagrebParts(now: Date) {
   };
 }
 
+/**
+ * Converts a Europe/Zagreb wall-clock date + time (YYYY-MM-DD, HH:MM) into an exact UTC epoch ms,
+ * handling both CET (+01:00) and CEST (+02:00) daylight-saving offsets accurately.
+ */
+export function getZagrebInstantMs(zagrebDate: string, hhmm = "00:00"): number {
+  const [y, m, d] = zagrebDate.split("-").map(Number);
+  const [hh, mm] = hhmm.split(":").map(Number);
+  const guessUtc = Date.UTC(y || 2026, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0);
+
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Zagreb",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  const partsAtGuess = Object.fromEntries(
+    fmt.formatToParts(new Date(guessUtc)).map((p) => [p.type, p.value])
+  );
+  const gh = Number(partsAtGuess.hour === "24" ? "0" : partsAtGuess.hour);
+  const gUtcReinterp = Date.UTC(
+    Number(partsAtGuess.year),
+    Number(partsAtGuess.month) - 1,
+    Number(partsAtGuess.day),
+    gh,
+    Number(partsAtGuess.minute),
+    0,
+    0
+  );
+  const offsetMs = gUtcReinterp - guessUtc;
+  const refined = guessUtc - offsetMs;
+
+  // Second pass handles the rare instant right around a DST transition boundary
+  const partsRefined = Object.fromEntries(
+    fmt.formatToParts(new Date(refined)).map((p) => [p.type, p.value])
+  );
+  const rh = Number(partsRefined.hour === "24" ? "0" : partsRefined.hour);
+  const rUtcReinterp = Date.UTC(
+    Number(partsRefined.year),
+    Number(partsRefined.month) - 1,
+    Number(partsRefined.day),
+    rh,
+    Number(partsRefined.minute),
+    0,
+    0
+  );
+  const offsetMs2 = rUtcReinterp - refined;
+  return guessUtc - offsetMs2;
+}
+
+/**
+ * Returns the exact UTC ISO string for Europe/Zagreb 00:00:00 on the given YYYY-MM-DD date.
+ */
+export function getZagrebMidnightIso(zagrebDate: string): string {
+  return new Date(getZagrebInstantMs(zagrebDate, "00:00")).toISOString();
+}
+
 export function resolveScheduleStatus(
   rules: ScheduleRuleRow[],
   now = new Date()
