@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     const { line_code, queue_stage, line_2_mode, devSimulate, turnstileToken } =
       parsed.data;
 
-    const turnstile = await verifyTurnstileToken(turnstileToken);
+    const turnstile = await verifyTurnstileToken(turnstileToken, ip);
     if (!turnstile.ok) {
       return NextResponse.json({ error: turnstile.error }, { status: 403 });
     }

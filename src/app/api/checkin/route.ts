@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Neispravni GPS podaci." }, { status: 400 });
     }
 
-    const turnstile = await verifyTurnstileToken(body.data.turnstileToken);
+    const turnstile = await verifyTurnstileToken(body.data.turnstileToken, ip);
     if (!turnstile.ok) {
       return NextResponse.json({ error: turnstile.error }, { status: 403 });
     }

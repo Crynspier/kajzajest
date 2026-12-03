@@ -27,7 +27,7 @@ export function DishRow({
   permission,
   allowRating = true,
 }: DishRowProps) {
-  const { getGpsPosition, live, refreshLive, toast } = useApp();
+  const { getGpsPosition, getTurnstileToken, live, refreshLive, toast } = useApp();
   const [busy, setBusy] = useState(false);
   const [showActions, setShowActions] = useState(false);
 
@@ -42,7 +42,10 @@ export function DishRow({
     if (busy) return;
     setBusy(true);
     try {
-      const gps = await getGpsPosition();
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
       const res = await fetch("/api/menu/vote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -50,6 +53,7 @@ export function DishRow({
           entry_id: entry.id,
           vote,
           ...gps,
+          turnstileToken,
         }),
       });
       const data = await res.json();

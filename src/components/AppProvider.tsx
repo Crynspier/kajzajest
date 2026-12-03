@@ -141,6 +141,7 @@ interface AppContextValue {
   refreshLive: (opts?: { includeMe?: boolean; force?: boolean }) => Promise<void>;
   selectMenuDate: (date: string) => void;
   getGpsPosition: () => Promise<GpsResult>;
+  getTurnstileToken: () => Promise<string | null>;
   checkInNow: () => Promise<boolean>;
   devSimulateGps: boolean;
   setDevSimulateGps: (v: boolean) => void;
@@ -150,6 +151,28 @@ interface AppContextValue {
   themePrefs: ThemePreferences;
   updateThemePrefs: (prefs: ThemePreferences) => void;
 }
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          appearance?: "always" | "execute" | "interaction-only";
+          theme?: "dark" | "light" | "auto";
+          callback?: (token: string) => void;
+          "expired-callback"?: () => void;
+          "error-callback"?: () => void;
+        }
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+  }
+}
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -171,6 +194,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const inFlightPublic = useRef<Promise<void> | null>(null);
   const lastPublicFetchAt = useRef(0);
   const realtimeTimer = useRef<number | null>(null);
+
+  // Invisible Cloudflare Turnstile state
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+  const turnstileTokenRef = useRef<string | null>(null);
+  const turnstileWaitersRef = useRef<Array<(token: string | null) => void>>([]);
 
   const [pub, setPub] = useState<PublicLivePayload>({
     loading: true,
@@ -333,6 +362,112 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Load & mount Cloudflare Turnstile (interaction-only / invisible for humans)
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return;
+    let cancelled = false;
+
+    const mountWidget = () => {
+      if (cancelled || !window.turnstile || !turnstileContainerRef.current) return;
+      if (turnstileWidgetIdRef.current) return;
+      turnstileWidgetIdRef.current = window.turnstile.render(
+        turnstileContainerRef.current,
+        {
+          sitekey: TURNSTILE_SITE_KEY,
+          appearance: "interaction-only",
+          theme: "dark",
+          callback: (token: string) => {
+            turnstileTokenRef.current = token;
+            const waiters = turnstileWaitersRef.current.splice(0);
+            for (const resolve of waiters) resolve(token);
+          },
+          "expired-callback": () => {
+            turnstileTokenRef.current = null;
+            if (turnstileWidgetIdRef.current) {
+              window.turnstile?.reset(turnstileWidgetIdRef.current);
+            }
+          },
+          "error-callback": () => {
+            turnstileTokenRef.current = null;
+            const waiters = turnstileWaitersRef.current.splice(0);
+            for (const resolve of waiters) resolve(null);
+          },
+        }
+      );
+    };
+
+    if (window.turnstile) {
+      mountWidget();
+    } else {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[data-turnstile="true"]'
+      );
+      if (existing) {
+        existing.addEventListener("load", mountWidget, { once: true });
+      } else {
+        const script = document.createElement("script");
+        script.src =
+          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstile = "true";
+        script.addEventListener("load", mountWidget, { once: true });
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetIdRef.current) {
+        window.turnstile?.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, []);
+
+  const getTurnstileToken = useCallback(async (): Promise<string | null> => {
+    if (!TURNSTILE_SITE_KEY) return null;
+
+    if (turnstileTokenRef.current) {
+      const token = turnstileTokenRef.current;
+      turnstileTokenRef.current = null;
+      // Pre-mint next token in background so consecutive votes feel instant
+      window.setTimeout(() => {
+        if (turnstileWidgetIdRef.current) {
+          window.turnstile?.reset(turnstileWidgetIdRef.current);
+        }
+      }, 50);
+      return token;
+    }
+
+    if (turnstileWidgetIdRef.current) {
+      window.turnstile?.reset(turnstileWidgetIdRef.current);
+    }
+
+    return new Promise<string | null>((resolve) => {
+      const timer = window.setTimeout(() => {
+        turnstileWaitersRef.current = turnstileWaitersRef.current.filter(
+          (w) => w !== wrapped
+        );
+        resolve(null);
+      }, 5000);
+
+      const wrapped = (tok: string | null) => {
+        window.clearTimeout(timer);
+        if (tok) {
+          turnstileTokenRef.current = null;
+          window.setTimeout(() => {
+            if (turnstileWidgetIdRef.current) {
+              window.turnstile?.reset(turnstileWidgetIdRef.current);
+            }
+          }, 50);
+        }
+        resolve(tok);
+      };
+      turnstileWaitersRef.current.push(wrapped);
+    });
+  }, []);
+
   // Auth bootstrap + visibility-aware Realtime (disconnects when tab is hidden to save Free Tier sockets!)
   // + jittered debounce (1.5s–4.5s) to eliminate Realtime thundering herd!
   useEffect(() => {
@@ -465,11 +600,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const checkInNow = useCallback(async (): Promise<boolean> => {
     try {
-      const gps = await getGpsPosition();
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
       const res = await fetch("/api/checkin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gps),
+        body: JSON.stringify({ ...gps, turnstileToken }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -488,7 +626,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toast(err instanceof Error ? err.message : "GPS nije dostupan.", "error");
       return false;
     }
-  }, [getGpsPosition, refreshMeState, toast]);
+  }, [getGpsPosition, getTurnstileToken, refreshMeState, toast]);
 
   const value = useMemo(
     () => ({
@@ -496,6 +634,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshLive,
       selectMenuDate,
       getGpsPosition,
+      getTurnstileToken,
       checkInNow,
       devSimulateGps,
       setDevSimulateGps,
@@ -510,6 +649,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshLive,
       selectMenuDate,
       getGpsPosition,
+      getTurnstileToken,
       checkInNow,
       devSimulateGps,
       canDevSimulate,
@@ -523,6 +663,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={value}>
       {children}
+
+      {TURNSTILE_SITE_KEY && (
+        <div
+          ref={turnstileContainerRef}
+          className="fixed bottom-24 right-3 z-40"
+        />
+      )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4">
         {toasts.map((t) => (

@@ -52,10 +52,10 @@ const DishVoteSchema = z.object({
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    const ipRl = checkRateLimit(`vote-ip:${ip}`, 25, 15 * 60_000);
+    const ipRl = checkRateLimit(`vote-ip:${ip}`, 80, 15 * 60_000);
     if (!ipRl.allowed) {
       return NextResponse.json(
-        { error: "Previše glasova u kratkom vremenu. Pokušaj za par minuta." },
+        { error: "Previše zahtjeva s ove mreže. Pokušaj za par minuta." },
         { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
       );
     }
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const turnstile = await verifyTurnstileToken(turnstileToken);
+    const turnstile = await verifyTurnstileToken(turnstileToken, ip);
     if (!turnstile.ok) {
       return NextResponse.json({ error: turnstile.error }, { status: 403 });
     }
@@ -296,38 +296,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Greška pri kreiranju stavke." }, { status: 500 });
     }
 
-    // Durable DB anti-spam guards:
-    // 1. Max 12 dish votes per user in any 15-minute window across all dishes
-    // 2. 20-min cooldown on repeating the same vote for an entry
-    // 3. 2-min cooldown on switching vote (prevents Ima <-> Pri kraju rapid toggling)
+    // Per-dish cooldowns (users can vote on as many different dishes as they want):
+    // 1. 20-min cooldown on repeating the identical vote for the same dish
+    // 2. Short 45-second lock after voting before switching vote on the same dish
     const cooldownSince = new Date(
       now.getTime() - COOLDOWN_MINUTES.DISH_VOTE * 60_000
     ).toISOString();
-    const burstSince = new Date(now.getTime() - 15 * 60_000).toISOString();
 
-    const [{ count: recentTotalVotes }, { data: recentOwnVote }] = await Promise.all([
-      admin
-        .from("dish_status_votes")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .gte("created_at", burstSince),
-      admin
-        .from("dish_status_votes")
-        .select("id, vote, created_at")
-        .eq("user_id", user.id)
-        .eq("entry_id", targetEntryId)
-        .gte("created_at", cooldownSince)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
-
-    if ((recentTotalVotes ?? 0) >= 12) {
-      return NextResponse.json(
-        { error: "Dosegnuo si privremeni limit glasova (12 u 15 min). Pokušaj malo kasnije." },
-        { status: 429 }
-      );
-    }
+    const { data: recentOwnVote } = await admin
+      .from("dish_status_votes")
+      .select("id, vote, created_at")
+      .eq("user_id", user.id)
+      .eq("entry_id", targetEntryId)
+      .gte("created_at", cooldownSince)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
     if (recentOwnVote) {
       const ageSec = Math.floor(
@@ -339,10 +323,10 @@ export async function POST(request: Request) {
           { status: 429 }
         );
       }
-      if (ageSec < 120) {
-        const waitSec = Math.max(1, 120 - ageSec);
+      if (ageSec < 45) {
+        const waitSec = Math.max(1, 45 - ageSec);
         return NextResponse.json(
-          { error: `Pričekaj još ${waitSec} s prije promjene glasa za isto jelo.` },
+          { error: `Pričekaj još ${waitSec} s prije promjene glasa za ovo jelo.` },
           { status: 429 }
         );
       }
@@ -467,10 +451,10 @@ const WithdrawVoteSchema = z.object({
 export async function DELETE(request: Request) {
   try {
     const ip = getClientIp(request);
-    const ipRl = checkRateLimit(`vote-del-ip:${ip}`, 8, 15 * 60_000);
+    const ipRl = checkRateLimit(`vote-del-ip:${ip}`, 30, 15 * 60_000);
     if (!ipRl.allowed) {
       return NextResponse.json(
-        { error: "Previše povlačenja prijava u kratkom vremenu. Pokušaj kasnije." },
+        { error: "Previše zahtjeva u kratkom vremenu. Pokušaj kasnije." },
         { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
       );
     }
@@ -484,14 +468,6 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Sesija nije pronađena." }, { status: 401 });
     }
 
-    const userRl = checkRateLimit(`vote-del-user:${user.id}`, 6, 15 * 60_000);
-    if (!userRl.allowed) {
-      return NextResponse.json(
-        { error: "Previše povlačenja prijava. Pokušaj za par minuta." },
-        { status: 429, headers: { "Retry-After": String(userRl.retryAfterSec) } }
-      );
-    }
-
     const admin = createSupabaseAdminClient();
     if (!admin) {
       return NextResponse.json({ error: "Server nije spojen na Supabase." }, { status: 503 });
@@ -503,6 +479,29 @@ export async function DELETE(request: Request) {
     }
 
     const { entry_id } = parsed.data;
+
+    // Short 45-second lock right after voting so a vote cannot be spammed/removed immediately
+    const { data: latestVote } = await admin
+      .from("dish_status_votes")
+      .select("id, created_at")
+      .eq("entry_id", entry_id)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestVote) {
+      const ageSec = Math.floor(
+        (Date.now() - new Date(latestVote.created_at).getTime()) / 1000
+      );
+      if (ageSec < 45) {
+        const waitSec = Math.max(1, 45 - ageSec);
+        return NextResponse.json(
+          { error: `Prijavu možeš povući tek za ${waitSec} s.` },
+          { status: 429 }
+        );
+      }
+    }
 
     const { data: entry } = await admin
       .from("daily_menu_entries")

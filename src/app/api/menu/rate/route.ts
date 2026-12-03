@@ -26,10 +26,10 @@ const RateSchema = z.object({
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    const ipRl = checkRateLimit(`rate-ip:${ip}`, 15, 5 * 60_000);
+    const ipRl = checkRateLimit(`rate-ip:${ip}`, 80, 15 * 60_000);
     if (!ipRl.allowed) {
       return NextResponse.json(
-        { error: "Previše ocjena u kratkom vremenu. Pokušaj malo kasnije." },
+        { error: "Previše zahtjeva s ove mreže. Pokušaj malo kasnije." },
         { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
       );
     }
@@ -43,14 +43,6 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Sesija nije pronađena." },
         { status: 401 }
-      );
-    }
-
-    const userRl = checkRateLimit(`rate-user:${user.id}`, 10, 5 * 60_000);
-    if (!userRl.allowed) {
-      return NextResponse.json(
-        { error: "Prebrzo ocjenjuješ jela. Pričekaj malo." },
-        { status: 429, headers: { "Retry-After": String(userRl.retryAfterSec) } }
       );
     }
 
@@ -129,10 +121,23 @@ export async function POST(request: Request) {
 
     const { data: existingRating } = await admin
       .from("dish_ratings")
-      .select("id")
+      .select("id, updated_at")
       .eq("entry_id", entry_id)
       .eq("user_id", user.id)
       .maybeSingle();
+
+    if (existingRating?.updated_at) {
+      const ageSec = Math.floor(
+        (now.getTime() - new Date(existingRating.updated_at).getTime()) / 1000
+      );
+      if (ageSec < 45) {
+        const waitSec = Math.max(1, 45 - ageSec);
+        return NextResponse.json(
+          { error: `Ocjenu ovog jela možeš promijeniti tek za ${waitSec} s.` },
+          { status: 429 }
+        );
+      }
+    }
 
     await admin.from("dish_ratings").upsert(
       {

@@ -38,7 +38,14 @@ const MEAL_LABELS: Record<string, string> = {
 };
 
 export default function MeniPage() {
-  const { live, selectMenuDate, getGpsPosition, refreshLive, toast } = useApp();
+  const {
+    live,
+    selectMenuDate,
+    getGpsPosition,
+    getTurnstileToken,
+    refreshLive,
+    toast,
+  } = useApp();
   const [activeTab, setActiveTab] = useState<MenuTab>("lunch");
   const [tabInitialized, setTabInitialized] = useState(false);
   const [search, setSearch] = useState("");
@@ -150,6 +157,7 @@ export default function MeniPage() {
       let lastMsg = "";
 
       for (const dishId of pendingPultIds) {
+        const turnstileToken = await getTurnstileToken();
         const res = await fetch("/api/menu/vote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -158,6 +166,7 @@ export default function MeniPage() {
             meal_period: "all_day",
             vote: "available",
             ...gps,
+            turnstileToken,
           }),
         });
         const data = await res.json();
@@ -193,7 +202,10 @@ export default function MeniPage() {
     if (busyId) return;
     setBusyId(dishId);
     try {
-      const gps = await getGpsPosition();
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
       const res = await fetch("/api/menu/vote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -202,6 +214,7 @@ export default function MeniPage() {
           meal_period: "orders",
           vote,
           ...gps,
+          turnstileToken,
         }),
       });
       const data = await res.json();
@@ -225,7 +238,10 @@ export default function MeniPage() {
     if ((!selectedKnownDishId && customName.trim().length < 2) || busyId) return;
     setBusyId("custom");
     try {
-      const gps = await getGpsPosition();
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
       const targetPeriod: MealPeriod =
         selectedKnownDishId ||
         customCategory === "extra" ||
@@ -244,6 +260,7 @@ export default function MeniPage() {
             meal_period: targetPeriod,
             vote: "available",
             ...gps,
+            turnstileToken,
           }
         : {
             custom_dish_name: customName.trim(),
@@ -251,6 +268,7 @@ export default function MeniPage() {
             meal_period: targetPeriod,
             vote: "available",
             ...gps,
+            turnstileToken,
           };
 
       const res = await fetch("/api/menu/vote", {

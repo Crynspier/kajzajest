@@ -64,7 +64,7 @@ interface CrowdCardProps {
 }
 
 export function CrowdCard({ lineCode, state }: CrowdCardProps) {
-  const { live, getGpsPosition, refreshLive, toast } = useApp();
+  const { live, getGpsPosition, getTurnstileToken, refreshLive, toast } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedMode, setSelectedMode] = useState<Line2Mode>(
@@ -84,7 +84,10 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const gps = await getGpsPosition();
+      const [gps, turnstileToken] = await Promise.all([
+        getGpsPosition(),
+        getTurnstileToken(),
+      ]);
       const res = await fetch("/api/crowd", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -93,6 +96,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
           queue_stage: nextStage,
           line_2_mode: isLine2 ? (modeOverride ?? selectedMode) : null,
           ...gps,
+          turnstileToken,
         }),
       });
       const data = await res.json();
