@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserLevel } from "@/lib/algorithms";
 import { ensureUserProfile } from "@/lib/server/points";
+import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -116,6 +117,15 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipRl = checkRateLimit(`profile-ip:${ip}`, 12, 5 * 60_000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše izmjena profila u kratkom vremenu. Pokušaj malo kasnije." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -123,6 +133,14 @@ export async function PATCH(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Nisi prijavljen." }, { status: 401 });
+    }
+
+    const userRl = checkRateLimit(`profile-user:${user.id}`, 8, 5 * 60_000);
+    if (!userRl.allowed) {
+      return NextResponse.json(
+        { error: "Pričekaj minutu prije iduće izmjene profila." },
+        { status: 429, headers: { "Retry-After": String(userRl.retryAfterSec) } }
+      );
     }
 
     const admin = createSupabaseAdminClient();

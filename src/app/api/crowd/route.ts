@@ -7,7 +7,6 @@ import {
 } from "@/lib/algorithms";
 import {
   COOLDOWN_MINUTES,
-  GPS_RULES,
   MENZA_COORDS,
   POINTS,
 } from "@/lib/constants";
@@ -17,7 +16,12 @@ import {
   resolveScheduleStatus,
   type ScheduleRuleRow,
 } from "@/lib/schedule";
-import { awardPointsWithCap, ensureUserProfile } from "@/lib/server/points";
+import {
+  awardPointsWithCap,
+  ensureUserProfile,
+  recordCheckInDeduped,
+} from "@/lib/server/points";
+import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -37,6 +41,15 @@ const CrowdReportSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipRl = checkRateLimit(`crowd-ip:${ip}`, 6, 15 * 60_000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše prijava gužve s ove mreže. Pokušaj ponovno za par minuta." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -178,16 +191,8 @@ export async function POST(request: Request) {
       throw insertErr ?? new Error("Insert crowd_reports failed");
     }
 
-    // Refresh 2-hour check-in window for dish star ratings
-    await admin.from("check_ins").insert({
-      user_id: user.id,
-      gps_zone: gps.zone,
-      distance_m: gps.distanceMeters,
-      accuracy_m: gps.accuracyMeters,
-      expires_at: new Date(
-        now.getTime() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
-      ).toISOString(),
-    });
+    // Refresh 2-hour check-in window (deduped within 10 min)
+    await recordCheckInDeduped(admin, user.id, gps, now);
 
     // Consensus & anti-troll trust evaluation + points
     let pointsAwarded = 0;

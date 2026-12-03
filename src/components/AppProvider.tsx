@@ -76,7 +76,7 @@ export interface LineStatePayload extends ComputedCrowdState {
   line_code: LineCode;
 }
 
-interface RawLivePayload {
+interface PublicLivePayload {
   loading: boolean;
   needsMigration: boolean;
   serviceConfigured: boolean;
@@ -91,6 +91,9 @@ interface RawLivePayload {
   pultCatalog: DishCatalogItem[];
   orderCatalog: DishCatalogItem[];
   knownDishes: DishCatalogItem[];
+}
+
+interface MeStatePayload {
   checkIn: { active: boolean; zone?: string; expires_at?: string };
   isRegistered: boolean;
   userRatings: Record<string, number>;
@@ -135,7 +138,7 @@ interface ToastItem {
 
 interface AppContextValue {
   live: LiveDataState;
-  refreshLive: () => Promise<void>;
+  refreshLive: (opts?: { includeMe?: boolean; force?: boolean }) => Promise<void>;
   selectMenuDate: (date: string) => void;
   getGpsPosition: () => Promise<GpsResult>;
   checkInNow: () => Promise<boolean>;
@@ -151,6 +154,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 const PERIODS: MealPeriod[] = ["breakfast", "lunch", "dinner", "orders", "all_day"];
+const MIN_MANUAL_REFRESH_GAP_MS = 4_000;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const canDevSimulate =
@@ -162,9 +166,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(DEFAULT_THEME_PREFS);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const toastCounter = useRef(0);
 
-  const [raw, setRaw] = useState<RawLivePayload>({
+  const toastCounter = useRef(0);
+  const inFlightPublic = useRef<Promise<void> | null>(null);
+  const lastPublicFetchAt = useRef(0);
+  const realtimeTimer = useRef<number | null>(null);
+
+  const [pub, setPub] = useState<PublicLivePayload>({
     loading: true,
     needsMigration: false,
     serviceConfigured: true,
@@ -176,6 +184,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pultCatalog: [],
     orderCatalog: [],
     knownDishes: [],
+  });
+
+  const [me, setMe] = useState<MeStatePayload>({
     checkIn: { active: false },
     isRegistered: false,
     userRatings: {},
@@ -204,75 +215,117 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const refreshLive = useCallback(async () => {
+  const refreshMeState = useCallback(async () => {
     try {
-      const res = await fetch("/api/live", { cache: "no-store" });
+      const res = await fetch("/api/me-state", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      setRaw({
-        loading: false,
-        needsMigration: Boolean(data.needsMigration),
-        serviceConfigured: data.serviceConfigured !== false,
-        schedule: data.schedule ?? null,
-        weekDays: data.weekDays ?? [],
-        lines: data.lines ?? { line_1: null, line_2: null },
-        weekEntries: data.weekEntries ?? data.entries ?? [],
-        weekMenuChanges: data.weekMenuChanges ?? data.menuChanges ?? [],
-        pultCatalog: data.pultCatalog ?? [],
-        orderCatalog: data.orderCatalog ?? [],
-        knownDishes: data.knownDishes ?? [],
+      setMe({
         checkIn: data.checkIn ?? { active: false },
         isRegistered: Boolean(data.isRegistered),
         userRatings: data.userRatings ?? {},
         userVotes: data.userVotes ?? {},
       });
-      setSelectedDate((prev) => prev ?? data.selectedDate ?? data.schedule?.zagrebDate ?? null);
     } catch {
-      setRaw((prev) => ({ ...prev, loading: false }));
+      // keep existing state
     }
   }, []);
+
+  const fetchPublicLive = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastPublicFetchAt.current < MIN_MANUAL_REFRESH_GAP_MS) {
+      return;
+    }
+    if (inFlightPublic.current) {
+      return inFlightPublic.current;
+    }
+
+    lastPublicFetchAt.current = now;
+    const task = (async () => {
+      try {
+        // Respect Vercel Edge CDN s-maxage=8 cache so spam refreshes never overload Supabase!
+        const res = await fetch("/api/live");
+        if (!res.ok) return;
+        const data = await res.json();
+        setPub({
+          loading: false,
+          needsMigration: Boolean(data.needsMigration),
+          serviceConfigured: data.serviceConfigured !== false,
+          schedule: data.schedule ?? null,
+          weekDays: data.weekDays ?? [],
+          lines: data.lines ?? { line_1: null, line_2: null },
+          weekEntries: data.weekEntries ?? data.entries ?? [],
+          weekMenuChanges: data.weekMenuChanges ?? data.menuChanges ?? [],
+          pultCatalog: data.pultCatalog ?? [],
+          orderCatalog: data.orderCatalog ?? [],
+          knownDishes: data.knownDishes ?? [],
+        });
+        setSelectedDate(
+          (prev) => prev ?? data.selectedDate ?? data.schedule?.zagrebDate ?? null
+        );
+      } catch {
+        setPub((prev) => ({ ...prev, loading: false }));
+      } finally {
+        inFlightPublic.current = null;
+      }
+    })();
+
+    inFlightPublic.current = task;
+    return task;
+  }, []);
+
+  const refreshLive = useCallback(
+    async (opts?: { includeMe?: boolean; force?: boolean }) => {
+      const includeMe = opts?.includeMe ?? true;
+      const force = opts?.force ?? true;
+      await Promise.all([
+        fetchPublicLive(force),
+        includeMe ? refreshMeState() : Promise.resolve(),
+      ]);
+    },
+    [fetchPublicLive, refreshMeState]
+  );
 
   // Instant 0ms client-side day switch (full Mon–Sun week is already preloaded!)
   const selectMenuDate = useCallback((date: string) => {
     setSelectedDate(date);
   }, []);
 
-  // Derived view for the currently selected day of the week
   const live = useMemo<LiveDataState>(() => {
-    const activeDate = selectedDate ?? raw.schedule?.zagrebDate ?? null;
+    const activeDate = selectedDate ?? pub.schedule?.zagrebDate ?? null;
     const entries = activeDate
-      ? raw.weekEntries.filter((e) => e.menu_date === activeDate)
-      : raw.weekEntries;
+      ? pub.weekEntries.filter((e) => e.menu_date === activeDate)
+      : pub.weekEntries;
     const menuChanges = activeDate
-      ? raw.weekMenuChanges.filter((c) => c.menu_date === activeDate)
-      : raw.weekMenuChanges;
+      ? pub.weekMenuChanges.filter((c) => c.menu_date === activeDate)
+      : pub.weekMenuChanges;
     const mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>> =
-      raw.schedule && activeDate
+      pub.schedule && activeDate
         ? Object.fromEntries(
-            PERIODS.map((p) => [p, canConfirmMealPeriod(raw.schedule!, activeDate, p)])
+            PERIODS.map((p) => [p, canConfirmMealPeriod(pub.schedule!, activeDate, p)])
           )
         : {};
 
     return {
-      loading: raw.loading,
-      needsMigration: raw.needsMigration,
-      serviceConfigured: raw.serviceConfigured,
-      schedule: raw.schedule,
+      loading: pub.loading,
+      needsMigration: pub.needsMigration,
+      serviceConfigured: pub.serviceConfigured,
+      schedule: pub.schedule,
       selectedDate: activeDate,
-      weekDays: raw.weekDays,
-      lines: raw.lines,
+      weekDays: pub.weekDays,
+      lines: pub.lines,
       entries,
       menuChanges,
-      pultCatalog: raw.pultCatalog,
-      orderCatalog: raw.orderCatalog,
-      knownDishes: raw.knownDishes,
-      checkIn: raw.checkIn,
-      isRegistered: raw.isRegistered,
-      userRatings: raw.userRatings,
-      userVotes: raw.userVotes,
+      pultCatalog: pub.pultCatalog,
+      orderCatalog: pub.orderCatalog,
+      knownDishes: pub.knownDishes,
+      checkIn: me.checkIn,
+      isRegistered: me.isRegistered,
+      userRatings: me.userRatings,
+      userVotes: me.userVotes,
       mealPermissions,
     };
-  }, [raw, selectedDate]);
+  }, [pub, me, selectedDate]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -280,9 +333,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Auth bootstrap + visibility-aware Realtime (disconnects when tab is hidden to save Free Tier sockets!)
+  // + jittered debounce (1.5s–4.5s) to eliminate Realtime thundering herd!
   useEffect(() => {
     let active = true;
     const supabase = createSupabaseBrowserClient();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    const scheduleJitteredPublicRefresh = () => {
+      if (realtimeTimer.current !== null) return; // coalesce burst events
+      const jitterMs = 1500 + Math.floor(Math.random() * 3000);
+      realtimeTimer.current = window.setTimeout(() => {
+        realtimeTimer.current = null;
+        if (document.visibilityState === "visible") {
+          fetchPublicLive(false);
+        }
+      }, jitterMs);
+    };
+
+    const connectRealtime = () => {
+      if (channel || document.visibilityState !== "visible") return;
+      channel = supabase
+        .channel("kajzajest-live-updates")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "live_line_state" },
+          scheduleJitteredPublicRefresh
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "daily_menu_entries" },
+          scheduleJitteredPublicRefresh
+        )
+        .subscribe();
+    };
+
+    const disconnectRealtime = () => {
+      if (channel) {
+        supabase.removeChannel(channel);
+        channel = null;
+      }
+      if (realtimeTimer.current !== null) {
+        window.clearTimeout(realtimeTimer.current);
+        realtimeTimer.current = null;
+      }
+    };
 
     (async () => {
       try {
@@ -293,53 +388,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await supabase.auth.signInAnonymously();
         }
       } catch {
-        // Read-only fallback if anonymous auth is disabled
+        // Read-only fallback
       } finally {
         if (active) {
           setAuthReady(true);
-          refreshLive();
+          fetchPublicLive(true);
+          refreshMeState();
+          connectRealtime();
         }
       }
     })();
 
-    const channel = supabase
-      .channel("kajzajest-live-updates")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "live_line_state" },
-        () => {
-          refreshLive();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "daily_menu_entries" },
-        () => {
-          refreshLive();
-        }
-      )
-      .subscribe();
-
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        refreshLive();
+        fetchPublicLive(false);
       }
-    }, 45_000);
+    }, 60_000);
 
-    const onFocus = () => {
+    const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        refreshLive();
+        connectRealtime();
+        fetchPublicLive(false);
+      } else {
+        disconnectRealtime();
       }
     };
-    document.addEventListener("visibilitychange", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       active = false;
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onFocus);
-      supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisibility);
+      disconnectRealtime();
     };
-  }, [refreshLive]);
+  }, [fetchPublicLive, refreshMeState]);
 
   const getGpsPosition = useCallback(async (): Promise<GpsResult> => {
     if (canDevSimulate && devSimulateGps) {
@@ -400,13 +482,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : `Lokacija potvrđena: Zona doma (~${data.distanceMeters} m). Check-in aktivan 2h!`,
         "success"
       );
-      await refreshLive();
+      await refreshMeState();
       return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : "GPS nije dostupan.", "error");
       return false;
     }
-  }, [getGpsPosition, refreshLive, toast]);
+  }, [getGpsPosition, refreshMeState, toast]);
 
   const value = useMemo(
     () => ({

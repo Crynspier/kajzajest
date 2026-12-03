@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { classifyGpsZone } from "@/lib/algorithms";
-import { GPS_RULES, MENZA_COORDS, POINTS } from "@/lib/constants";
+import { MENZA_COORDS, POINTS } from "@/lib/constants";
 import { getZagrebParts } from "@/lib/schedule";
-import { awardPointsWithCap, ensureUserProfile } from "@/lib/server/points";
+import {
+  awardPointsWithCap,
+  ensureUserProfile,
+  recordCheckInDeduped,
+} from "@/lib/server/points";
+import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -20,6 +25,15 @@ const RateSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipRl = checkRateLimit(`rate-ip:${ip}`, 15, 5 * 60_000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše ocjena u kratkom vremenu. Pokušaj malo kasnije." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -29,6 +43,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Sesija nije pronađena." },
         { status: 401 }
+      );
+    }
+
+    const userRl = checkRateLimit(`rate-user:${user.id}`, 10, 5 * 60_000);
+    if (!userRl.allowed) {
+      return NextResponse.json(
+        { error: "Prebrzo ocjenjuješ jela. Pričekaj malo." },
+        { status: 429, headers: { "Retry-After": String(userRl.retryAfterSec) } }
       );
     }
 
@@ -92,15 +114,7 @@ export async function POST(request: Request) {
         );
       }
 
-      await admin.from("check_ins").insert({
-        user_id: user.id,
-        gps_zone: gps.zone,
-        distance_m: gps.distanceMeters,
-        accuracy_m: gps.accuracyMeters,
-        expires_at: new Date(
-          now.getTime() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
-        ).toISOString(),
-      });
+      await recordCheckInDeduped(admin, user.id, gps, now);
     }
 
     const { data: entry } = await admin

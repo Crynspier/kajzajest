@@ -11,16 +11,20 @@ import {
 } from "@/lib/schedule";
 import {
   createSupabaseAdminClient,
-  createSupabaseServerClient,
+  createSupabasePublicClient,
 } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+const PUBLIC_CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=8, stale-while-revalidate=20",
+};
+
 export async function GET() {
   try {
-    const supabase = await createSupabaseServerClient();
+    // Purely public, cookie-free client so Vercel Edge CDN caches this response across all users!
     const admin = createSupabaseAdminClient();
-    const db = admin ?? supabase;
+    const db = admin ?? createSupabasePublicClient();
 
     const now = new Date();
     const z = getZagrebParts(now);
@@ -29,7 +33,6 @@ export async function GET() {
     const weekEnd = weekSlots[weekSlots.length - 1].date;
     const cutoffIso = new Date(now.getTime() - 45 * 60_000).toISOString();
 
-    // Single parallel batch (eliminates sequential waterfall!)
     const [
       scheduleRes,
       reportsRes,
@@ -37,7 +40,6 @@ export async function GET() {
       weekEntriesRes,
       changesRes,
       catalogRes,
-      authRes,
     ] = await Promise.all([
       db
         .from("schedule_rules")
@@ -77,32 +79,30 @@ export async function GET() {
         )
         .eq("is_curated", true)
         .order("name", { ascending: true }),
-      supabase.auth.getUser(),
     ]);
 
     if (scheduleRes.error && scheduleRes.error.code === "42P01") {
       const sched = resolveScheduleStatus(DEFAULT_SCHEDULE_RULES, now);
-      return NextResponse.json({
-        needsMigration: true,
-        schedule: sched,
-        selectedDate: sched.zagrebDate,
-        weekDays: weekSlots.map((w) => ({
-          ...w,
-          hasOfficialMenu: false,
-          changeCount: 0,
-        })),
-        lines: { line_1: null, line_2: null },
-        weekEntries: [],
-        weekMenuChanges: [],
-        pultCatalog: [],
-        orderCatalog: [],
-        knownDishes: [],
-        checkIn: { active: false },
-        isRegistered: false,
-        userRatings: {},
-        userVotes: {},
-        mealPermissions: {},
-      });
+      return NextResponse.json(
+        {
+          needsMigration: true,
+          schedule: sched,
+          selectedDate: sched.zagrebDate,
+          weekDays: weekSlots.map((w) => ({
+            ...w,
+            hasOfficialMenu: false,
+            changeCount: 0,
+          })),
+          lines: { line_1: null, line_2: null },
+          weekEntries: [],
+          weekMenuChanges: [],
+          pultCatalog: [],
+          orderCatalog: [],
+          knownDishes: [],
+          mealPermissions: {},
+        },
+        { headers: PUBLIC_CACHE_HEADERS }
+      );
     }
 
     const schedule = resolveScheduleStatus(
@@ -151,63 +151,6 @@ export async function GET() {
       changeCount: changeCountByDate.get(slot.date) ?? 0,
     }));
 
-    // User-specific active check-in, ratings & votes (only fetched when signed in)
-    let checkIn: { active: boolean; zone?: string; expires_at?: string } = {
-      active: false,
-    };
-    const userRatings: Record<string, number> = {};
-    const userVotes: Record<string, "available" | "low" | "sold_out"> = {};
-
-    const entryIds = weekEntries.map((e) => e.id);
-    const user = authRes.data?.user;
-    const isRegistered = Boolean(
-      user &&
-        !user.is_anonymous &&
-        ((user.identities ?? []).length > 0 || Boolean(user.email))
-    );
-
-    if (user) {
-      const [ciRes, ratingsRes, votesRes] = await Promise.all([
-        db
-          .from("check_ins")
-          .select("gps_zone, expires_at")
-          .eq("user_id", user.id)
-          .gt("expires_at", now.toISOString())
-          .order("expires_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        entryIds.length > 0
-          ? db
-              .from("dish_ratings")
-              .select("entry_id, stars")
-              .eq("user_id", user.id)
-              .in("entry_id", entryIds)
-          : Promise.resolve({ data: [] as Array<{ entry_id: string; stars: number }> }),
-        entryIds.length > 0
-          ? db
-              .from("dish_status_votes")
-              .select("entry_id, vote, created_at")
-              .eq("user_id", user.id)
-              .in("entry_id", entryIds)
-              .order("created_at", { ascending: true })
-          : Promise.resolve({ data: [] as Array<{ entry_id: string; vote: string }> }),
-      ]);
-
-      if (ciRes.data) {
-        checkIn = {
-          active: true,
-          zone: ciRes.data.gps_zone,
-          expires_at: ciRes.data.expires_at,
-        };
-      }
-      for (const r of ratingsRes.data ?? []) {
-        userRatings[r.entry_id] = r.stars;
-      }
-      for (const v of votesRes.data ?? []) {
-        userVotes[v.entry_id] = v.vote as "available" | "low" | "sold_out";
-      }
-    }
-
     const allCatalog = catalogRes.data ?? [];
     const pultCatalog = allCatalog.filter((c) =>
       ["dessert", "fruit", "bakery"].includes(c.category)
@@ -224,28 +167,26 @@ export async function GET() {
       periods.map((p) => [p, canConfirmMealPeriod(schedule, schedule.zagrebDate, p)])
     );
 
-    return NextResponse.json({
-      needsMigration: false,
-      serviceConfigured: Boolean(admin),
-      schedule,
-      selectedDate: schedule.zagrebDate,
-      weekDays,
-      lines: {
-        line_1: { line_code: "line_1", ...line1State },
-        line_2: { line_code: "line_2", ...line2State },
+    return NextResponse.json(
+      {
+        needsMigration: false,
+        serviceConfigured: Boolean(admin),
+        schedule,
+        selectedDate: schedule.zagrebDate,
+        weekDays,
+        lines: {
+          line_1: { line_code: "line_1", ...line1State },
+          line_2: { line_code: "line_2", ...line2State },
+        },
+        weekEntries,
+        weekMenuChanges,
+        pultCatalog,
+        orderCatalog,
+        knownDishes,
+        mealPermissions,
       },
-      // Full week preloaded so switching Mon–Sun in UI is instant (0ms)!
-      weekEntries,
-      weekMenuChanges,
-      pultCatalog,
-      orderCatalog,
-      knownDishes,
-      checkIn,
-      isRegistered,
-      userRatings,
-      userVotes,
-      mealPermissions,
-    });
+      { headers: PUBLIC_CACHE_HEADERS }
+    );
   } catch (err) {
     console.error("GET /api/live failed:", err);
     return NextResponse.json(

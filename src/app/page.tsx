@@ -96,9 +96,10 @@ export default function HomePage() {
   }
 
   async function handleRefresh() {
+    if (refreshing) return;
     setRefreshing(true);
-    await refreshLive();
-    setRefreshing(false);
+    await refreshLive({ includeMe: false, force: false });
+    window.setTimeout(() => setRefreshing(false), 600);
   }
 
   return (

@@ -1,6 +1,45 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { POINTS } from "@/lib/constants";
+import { GPS_RULES, type GpsZone, POINTS } from "@/lib/constants";
 import { getZagrebParts } from "@/lib/schedule";
+
+/**
+ * Records or reuses a recent check-in (deduped within 10 minutes) so check_ins
+ * never bloats from repeated taps while still extending the 2-hour rating window.
+ */
+export async function recordCheckInDeduped(
+  admin: SupabaseClient,
+  userId: string,
+  gps: { zone: GpsZone; distanceMeters: number; accuracyMeters: number },
+  now = new Date()
+): Promise<{ expiresAt: string; reused: boolean }> {
+  const tenMinAgoIso = new Date(now.getTime() - 10 * 60_000).toISOString();
+  const expiresAt = new Date(
+    now.getTime() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
+  ).toISOString();
+
+  const { data: recent } = await admin
+    .from("check_ins")
+    .select("id, expires_at")
+    .eq("user_id", userId)
+    .gte("created_at", tenMinAgoIso)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (recent) {
+    return { expiresAt: recent.expires_at, reused: true };
+  }
+
+  await admin.from("check_ins").insert({
+    user_id: userId,
+    gps_zone: gps.zone,
+    distance_m: gps.distanceMeters,
+    accuracy_m: gps.accuracyMeters,
+    expires_at: expiresAt,
+  });
+
+  return { expiresAt, reused: false };
+}
 
 export async function awardPointsWithCap(
   admin: SupabaseClient,

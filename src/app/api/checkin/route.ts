@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { classifyGpsZone } from "@/lib/algorithms";
-import { GPS_RULES, MENZA_COORDS } from "@/lib/constants";
-import { ensureUserProfile } from "@/lib/server/points";
+import { MENZA_COORDS } from "@/lib/constants";
+import { ensureUserProfile, recordCheckInDeduped } from "@/lib/server/points";
+import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -19,6 +20,15 @@ const CheckInSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`checkin:${ip}`, 10, 10 * 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Previše provjera lokacije. Pokušaj za ${rl.retryAfterSec} s.` },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -76,17 +86,7 @@ export async function POST(request: Request) {
 
     await ensureUserProfile(admin, user);
 
-    const expiresAt = new Date(
-      Date.now() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
-    ).toISOString();
-
-    await admin.from("check_ins").insert({
-      user_id: user.id,
-      gps_zone: gps.zone,
-      distance_m: gps.distanceMeters,
-      accuracy_m: gps.accuracyMeters,
-      expires_at: expiresAt,
-    });
+    const { expiresAt } = await recordCheckInDeduped(admin, user.id, gps);
 
     return NextResponse.json({
       ok: true,

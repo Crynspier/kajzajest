@@ -8,7 +8,6 @@ import {
 } from "@/lib/algorithms";
 import {
   COOLDOWN_MINUTES,
-  GPS_RULES,
   MENZA_COORDS,
   type MealPeriod,
   POINTS,
@@ -20,7 +19,12 @@ import {
   resolveScheduleStatus,
   type ScheduleRuleRow,
 } from "@/lib/schedule";
-import { awardPointsWithCap, ensureUserProfile } from "@/lib/server/points";
+import {
+  awardPointsWithCap,
+  ensureUserProfile,
+  recordCheckInDeduped,
+} from "@/lib/server/points";
+import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -47,6 +51,15 @@ const DishVoteSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipRl = checkRateLimit(`vote-ip:${ip}`, 25, 15 * 60_000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše glasova u kratkom vremenu. Pokušaj za par minuta." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -283,26 +296,56 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Greška pri kreiranju stavke." }, { status: 500 });
     }
 
-    // Cooldown check per user + entry (allow switching vote, block repeating same vote within 20 min)
+    // Durable DB anti-spam guards:
+    // 1. Max 12 dish votes per user in any 15-minute window across all dishes
+    // 2. 20-min cooldown on repeating the same vote for an entry
+    // 3. 2-min cooldown on switching vote (prevents Ima <-> Pri kraju rapid toggling)
     const cooldownSince = new Date(
       now.getTime() - COOLDOWN_MINUTES.DISH_VOTE * 60_000
     ).toISOString();
+    const burstSince = new Date(now.getTime() - 15 * 60_000).toISOString();
 
-    const { data: recentOwnVote } = await admin
-      .from("dish_status_votes")
-      .select("id, vote, created_at")
-      .eq("user_id", user.id)
-      .eq("entry_id", targetEntryId)
-      .gte("created_at", cooldownSince)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const [{ count: recentTotalVotes }, { data: recentOwnVote }] = await Promise.all([
+      admin
+        .from("dish_status_votes")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .gte("created_at", burstSince),
+      admin
+        .from("dish_status_votes")
+        .select("id, vote, created_at")
+        .eq("user_id", user.id)
+        .eq("entry_id", targetEntryId)
+        .gte("created_at", cooldownSince)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
-    if (recentOwnVote && recentOwnVote.vote === vote) {
+    if ((recentTotalVotes ?? 0) >= 12) {
       return NextResponse.json(
-        { error: "Već si označio ovaj status za to jelo." },
+        { error: "Dosegnuo si privremeni limit glasova (12 u 15 min). Pokušaj malo kasnije." },
         { status: 429 }
       );
+    }
+
+    if (recentOwnVote) {
+      const ageSec = Math.floor(
+        (now.getTime() - new Date(recentOwnVote.created_at).getTime()) / 1000
+      );
+      if (recentOwnVote.vote === vote) {
+        return NextResponse.json(
+          { error: "Već si označio ovaj status za to jelo." },
+          { status: 429 }
+        );
+      }
+      if (ageSec < 120) {
+        const waitSec = Math.max(1, 120 - ageSec);
+        return NextResponse.json(
+          { error: `Pričekaj još ${waitSec} s prije promjene glasa za isto jelo.` },
+          { status: 429 }
+        );
+      }
     }
 
     const trustScore = Number(profile?.trust_score ?? 1.0);
@@ -320,16 +363,8 @@ export async function POST(request: Request) {
       .select("id")
       .single();
 
-    // Refresh check-in window
-    await admin.from("check_ins").insert({
-      user_id: user.id,
-      gps_zone: gps.zone,
-      distance_m: gps.distanceMeters,
-      accuracy_m: gps.accuracyMeters,
-      expires_at: new Date(
-        now.getTime() + GPS_RULES.CHECKIN_WINDOW_HOURS * 3_600_000
-      ).toISOString(),
-    });
+    // Refresh check-in window (deduped within 10 min)
+    await recordCheckInDeduped(admin, user.id, gps, now);
 
     // Recompute entry status & confidence from all today's votes on this entry
     const { data: allVotes } = await admin
@@ -431,6 +466,15 @@ const WithdrawVoteSchema = z.object({
 
 export async function DELETE(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipRl = checkRateLimit(`vote-del-ip:${ip}`, 8, 15 * 60_000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše povlačenja prijava u kratkom vremenu. Pokušaj kasnije." },
+        { status: 429, headers: { "Retry-After": String(ipRl.retryAfterSec) } }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -438,6 +482,14 @@ export async function DELETE(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Sesija nije pronađena." }, { status: 401 });
+    }
+
+    const userRl = checkRateLimit(`vote-del-user:${user.id}`, 6, 15 * 60_000);
+    if (!userRl.allowed) {
+      return NextResponse.json(
+        { error: "Previše povlačenja prijava. Pokušaj za par minuta." },
+        { status: 429, headers: { "Retry-After": String(userRl.retryAfterSec) } }
+      );
     }
 
     const admin = createSupabaseAdminClient();

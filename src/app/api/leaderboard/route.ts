@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { getUserLevel } from "@/lib/algorithms";
 import {
   createSupabaseAdminClient,
-  createSupabaseServerClient,
+  createSupabasePublicClient,
 } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+const CACHE_HEADERS = {
+  "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+};
 
 export async function GET(request: Request) {
   try {
@@ -13,9 +17,8 @@ export async function GET(request: Request) {
     const period = url.searchParams.get("period") === "all" ? "all" : "week";
     const faculty = url.searchParams.get("faculty") ?? "all";
 
-    const supabase = await createSupabaseServerClient();
     const admin = createSupabaseAdminClient();
-    const db = admin ?? supabase;
+    const db = admin ?? createSupabasePublicClient();
 
     let query = db
       .from("public_profiles")
@@ -59,7 +62,10 @@ export async function GET(request: Request) {
       level: getUserLevel(row.points_total),
     }));
 
-    return NextResponse.json({ period, faculty, entries, facultySummary });
+    return NextResponse.json(
+      { period, faculty, entries, facultySummary },
+      { headers: CACHE_HEADERS }
+    );
   } catch (err) {
     console.error("GET /api/leaderboard failed:", err);
     return NextResponse.json(

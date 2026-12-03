@@ -15,6 +15,7 @@ import {
   getCurrentWeekDays,
   resolveScheduleStatus,
 } from "../schedule";
+import { _resetRateLimitsForTest, checkRateLimit } from "../server/rateLimit";
 
 describe("GPS 2-zone rules (Menza vs Dom vs Outside)", () => {
   it("grants full weight inside menza radius (<= 140m)", () => {
@@ -196,5 +197,20 @@ describe("Zagreb schedule resolution & active-window confirmation lock", () => {
     assert.equal(days[0].shortLabel, "Pon");
     assert.equal(days[2].isToday, true);
     assert.equal(days[6].date, "2026-12-06"); // Sunday
+  });
+});
+
+describe("Sliding-window API rate limiter", () => {
+  it("blocks requests past the limit and recovers after window expires", () => {
+    _resetRateLimitsForTest();
+    const t0 = 1_700_000_000_000;
+    assert.equal(checkRateLimit("ip:1", 2, 60_000, t0).allowed, true);
+    assert.equal(checkRateLimit("ip:1", 2, 60_000, t0 + 1000).allowed, true);
+    const blocked = checkRateLimit("ip:1", 2, 60_000, t0 + 2000);
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSec >= 57);
+
+    // After 61s window rolls over
+    assert.equal(checkRateLimit("ip:1", 2, 60_000, t0 + 61_000).allowed, true);
   });
 });
