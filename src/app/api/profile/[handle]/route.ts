@@ -8,7 +8,8 @@ import {
 export const dynamic = "force-dynamic";
 
 const CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
+  "Cache-Control": "public, max-age=0, s-maxage=20, stale-while-revalidate=60",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
 };
 
 export async function GET(

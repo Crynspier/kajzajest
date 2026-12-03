@@ -520,7 +520,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           data: { session },
         } = await supabase.auth.getSession();
         if (!session) {
-          await supabase.auth.signInAnonymously();
+          const captchaToken = await getTurnstileToken();
+          await supabase.auth.signInAnonymously(
+            captchaToken ? { options: { captchaToken } } : undefined
+          );
         }
       } catch {
         // Read-only fallback
@@ -556,7 +559,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       disconnectRealtime();
     };
-  }, [fetchPublicLive, refreshMeState]);
+  }, [fetchPublicLive, getTurnstileToken, refreshMeState]);
 
   const getGpsPosition = useCallback(async (): Promise<GpsResult> => {
     if (canDevSimulate && devSimulateGps) {

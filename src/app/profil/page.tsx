@@ -67,7 +67,7 @@ const REASON_LABELS: Record<string, string> = {
 };
 
 export default function ProfilPage() {
-  const { toast, authReady } = useApp();
+  const { toast, authReady, getTurnstileToken } = useApp();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
@@ -232,6 +232,7 @@ export default function ProfilPage() {
     try {
       const supabase = createSupabaseBrowserClient();
       const redirectTo = `${window.location.origin}/auth/callback`;
+      const captchaToken = (await getTurnstileToken()) ?? undefined;
 
       if (user?.is_anonymous_auth) {
         const { error } = await supabase.auth.updateUser(
@@ -252,7 +253,7 @@ export default function ProfilPage() {
         if (msg.includes("already") || msg.includes("registered") || msg.includes("exists")) {
           const { error: otpErr } = await supabase.auth.signInWithOtp({
             email: magicEmail.trim(),
-            options: { emailRedirectTo: redirectTo },
+            options: { emailRedirectTo: redirectTo, captchaToken },
           });
           if (otpErr) {
             toast(otpErr.message, "error");
@@ -271,7 +272,7 @@ export default function ProfilPage() {
 
       const { error } = await supabase.auth.signInWithOtp({
         email: magicEmail.trim(),
-        options: { emailRedirectTo: redirectTo },
+        options: { emailRedirectTo: redirectTo, captchaToken },
       });
       if (error) {
         toast(error.message, "error");
@@ -287,7 +288,10 @@ export default function ProfilPage() {
   async function handleSignOut() {
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
-    await supabase.auth.signInAnonymously().catch(() => {});
+    const captchaToken = (await getTurnstileToken()) ?? undefined;
+    await supabase.auth
+      .signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined)
+      .catch(() => {});
     toast("Odjavljen si. Nastavljaš kao anonimni gost.", "info");
     await loadProfile();
   }
