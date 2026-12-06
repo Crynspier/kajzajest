@@ -4,7 +4,7 @@ import { BottomNav, DesktopTopNav } from "@/components/BottomNav";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kajzajest — Menza VŽ uživo",
+  title: "Kajzajest | Menza VŽ uživo",
   description:
     "Stanje redova uživo, status narudžbi i stvarni dnevni meni Studentskog restorana Varaždin.",
   manifest: "/manifest.json",

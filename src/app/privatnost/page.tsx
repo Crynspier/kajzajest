@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IconArrowLeft } from "@/components/Icons";
 
 export const metadata = {
-  title: "Privatnost — Kajzajest",
+  title: "Privatnost | Kajzajest",
   description: "Politika privatnosti aplikacije Kajzajest.",
 };
 

@@ -514,14 +514,14 @@ export function canConfirmMealPeriod(
     return {
       allowed: false,
       state: "past_day",
-      reason: "Prošli dan — prikazuje se samo zabilježeno stanje.",
+      reason: "Prošli dan: prikazuje se samo zabilježeno stanje.",
     };
   }
   if (targetDate > schedule.zagrebDate) {
     return {
       allowed: false,
       state: "future_day",
-      reason: "Budući dan — potvrđivanje je moguće tek na taj dan.",
+      reason: "Budući dan: potvrđivanje je moguće tek na taj dan.",
     };
   }
   if (!schedule.isOpen) {
@@ -544,7 +544,7 @@ export function canConfirmMealPeriod(
       return {
         allowed: false,
         state: "future_window",
-        reason: `Narudžbe trenutno nisu otvorene — idući termin narudžbi je u ${schedule.orders.next.start}–${schedule.orders.next.end}.`,
+        reason: `Narudžbe trenutno nisu otvorene. Idući termin narudžbi je u ${schedule.orders.next.start}–${schedule.orders.next.end}.`,
       };
     }
     return {
@@ -574,6 +574,6 @@ export function canConfirmMealPeriod(
   return {
     allowed: false,
     state: "past_window",
-    reason: "Završen termin — možeš vidjeti što je bilo potvrđeno, ali ne i mijenjati.",
+    reason: "Završen termin: možeš vidjeti što je bilo potvrđeno, ali ne i mijenjati.",
   };
 }
