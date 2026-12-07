@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Avatar } from "@/components/Avatar";
+import { CustomSelect, ToggleSwitch } from "@/components/FormControls";
 import {
   BrandDiscord,
   BrandGoogle,
@@ -503,35 +504,42 @@ export default function ProfilPage() {
               </h2>
 
               <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-                <label className="flex cursor-pointer items-center justify-between gap-3 py-3">
-                  <div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsAnonymous((prev) => !prev)}
+                    className="min-w-0 flex-1 text-left"
+                  >
                     <p className="text-sm font-bold text-[var(--fg)]">
                       Anonimni način
                     </p>
                     <p className="text-xs text-[var(--fg-muted)]">
                       Skriva ime i sliku na ljestvici, statistika ostaje javna.
                     </p>
-                  </div>
-                  <input
-                    type="checkbox"
+                  </button>
+                  <ToggleSwitch
                     checked={isAnonymous}
-                    onChange={(e) => setIsAnonymous(e.target.checked)}
-                    className="h-4 w-4 accent-[var(--brand)]"
+                    onChange={setIsAnonymous}
+                    ariaLabel="Anonimni način"
                   />
-                </label>
+                </div>
 
                 {isAnonymous && (
-                  <label className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
-                    <span className="text-xs text-[var(--fg-muted)]">
+                  <div className="flex items-center justify-between gap-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setHideFacultyWhenAnon((prev) => !prev)}
+                      className="min-w-0 flex-1 text-left text-xs text-[var(--fg-muted)]"
+                    >
                       Sakrij i fakultet dok sam anoniman
-                    </span>
-                    <input
-                      type="checkbox"
+                    </button>
+                    <ToggleSwitch
                       checked={hideFacultyWhenAnon}
-                      onChange={(e) => setHideFacultyWhenAnon(e.target.checked)}
-                      className="h-4 w-4 accent-[var(--brand)]"
+                      onChange={setHideFacultyWhenAnon}
+                      ariaLabel="Sakrij i fakultet dok sam anoniman"
+                      size="sm"
                     />
-                  </label>
+                  </div>
                 )}
               </div>
 
@@ -570,23 +578,27 @@ export default function ProfilPage() {
                 </label>
               </div>
 
-              <label className="block space-y-1">
-                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                  Fakultet (Varaždin)
-                </span>
-                <select
-                  value={faculty}
-                  onChange={(e) => setFaculty(e.target.value as Faculty | "")}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)] focus:border-[var(--brand)] focus:outline-none"
+              <div className="space-y-1">
+                <span
+                  id="profil-faculty-label"
+                  className="font-mono-num text-[11px] text-[var(--fg-subtle)]"
                 >
-                  <option value="">Nije odabrano</option>
-                  {FACULTIES.map((f) => (
-                    <option key={f} value={f}>
-                      {FACULTY_LABELS[f].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Fakultet
+                </span>
+                <CustomSelect
+                  labelId="profil-faculty-label"
+                  value={faculty}
+                  onChange={(v) => setFaculty(v as Faculty | "")}
+                  placeholder="Nije odabrano"
+                  options={[
+                    { value: "", label: "Nije odabrano" },
+                    ...FACULTIES.map((f) => ({
+                      value: f,
+                      label: FACULTY_LABELS[f].label,
+                    })),
+                  ]}
+                />
+              </div>
 
               <div className="space-y-1.5">
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
