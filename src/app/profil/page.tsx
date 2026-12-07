@@ -13,7 +13,7 @@ import {
   IconLogout,
 } from "@/components/Icons";
 import { ThemePicker } from "@/components/ThemePicker";
-import { FACULTY_LABELS, type Faculty } from "@/lib/constants";
+import { FACULTIES, FACULTY_LABELS, type Faculty } from "@/lib/constants";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 interface ProfilePayload {
@@ -570,27 +570,23 @@ export default function ProfilPage() {
                 </label>
               </div>
 
-              <div className="space-y-1.5">
+              <label className="block space-y-1">
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                  Fakultet
+                  Fakultet (Varaždin)
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["foi", "sjever", "other"] as Faculty[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setFaculty(faculty === f ? "" : f)}
-                      className={`rounded-xl border py-2 text-xs font-medium transition ${
-                        faculty === f
-                          ? "accent-pill"
-                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                      }`}
-                    >
-                      {FACULTY_LABELS[f].short}
-                    </button>
+                <select
+                  value={faculty}
+                  onChange={(e) => setFaculty(e.target.value as Faculty | "")}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)] focus:border-[var(--brand)] focus:outline-none"
+                >
+                  <option value="">Nije odabrano</option>
+                  {FACULTIES.map((f) => (
+                    <option key={f} value={f}>
+                      {FACULTY_LABELS[f].label}
+                    </option>
                   ))}
-                </div>
-              </div>
+                </select>
+              </label>
 
               <div className="space-y-1.5">
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">

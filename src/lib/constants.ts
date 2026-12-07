@@ -31,7 +31,8 @@ export type QueueStage = 0 | 1 | 2 | 3;
 export type LineCode = "line_1" | "line_2";
 export type Line2Mode = "closed" | "orders" | "both_open";
 export type GpsZone = "menza" | "dom";
-export type Faculty = "foi" | "sjever" | "other";
+export const FACULTIES = ["foi", "sjever", "gfv", "ttf", "other"] as const;
+export type Faculty = (typeof FACULTIES)[number];
 export type MealPeriod = "breakfast" | "lunch" | "dinner" | "orders" | "all_day";
 export type DishCategory =
   | "soup"
@@ -119,8 +120,10 @@ export const LINE_2_MODES: Record<
 };
 
 export const FACULTY_LABELS: Record<Faculty, { label: string; short: string }> = {
-  foi: { label: "FOI", short: "FOI" },
+  foi: { label: "Fakultet organizacije i informatike (FOI)", short: "FOI" },
   sjever: { label: "Sveučilište Sjever", short: "Sjever" },
+  gfv: { label: "Geotehnički fakultet (GFV)", short: "GFV" },
+  ttf: { label: "Tekstilno-tehnološki fakultet (TTF)", short: "TTF" },
   other: { label: "Ostalo", short: "Ostalo" },
 };
 

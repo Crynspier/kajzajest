@@ -17,7 +17,7 @@ create table if not exists public.profiles (
   google_avatar_url text,
   discord_avatar_url text,
   faculty text
-    check (faculty is null or faculty in ('foi', 'sjever', 'other')),
+    check (faculty is null or faculty in ('foi', 'sjever', 'gfv', 'ttf', 'other')),
   is_anonymous boolean not null default false,
   hide_faculty_when_anon boolean not null default false,
   -- Silent anti-troll weight: NEVER exposed in public_profiles

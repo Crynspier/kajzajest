@@ -93,7 +93,7 @@ export default function PublicProfilePage() {
           </h1>
           <p className="mt-0.5 font-mono-num text-xs text-[var(--fg-muted)]">
             Razina {profile.level.level} · {profile.level.title}
-            {profile.public_faculty
+            {profile.public_faculty && FACULTY_LABELS[profile.public_faculty]
               ? ` · ${FACULTY_LABELS[profile.public_faculty].label}`
               : ""}
           </p>

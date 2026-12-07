@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUserLevel } from "@/lib/algorithms";
+import { FACULTIES, type Faculty } from "@/lib/constants";
 import {
   createSupabaseAdminClient,
   createSupabasePublicClient,
@@ -33,7 +34,15 @@ export async function GET(request: Request) {
       .order("points_total", { ascending: false })
       .limit(50);
 
-    if (["foi", "sjever", "other"].includes(faculty)) {
+    const emptySummary = (): Record<Faculty, number> => ({
+      foi: 0,
+      sjever: 0,
+      gfv: 0,
+      ttf: 0,
+      other: 0,
+    });
+
+    if ((FACULTIES as readonly string[]).includes(faculty)) {
       query = query.eq("public_faculty", faculty);
     }
 
@@ -46,12 +55,12 @@ export async function GET(request: Request) {
     ]);
 
     if (error) {
-      return NextResponse.json({ entries: [], facultySummary: { foi: 0, sjever: 0, other: 0 } });
+      return NextResponse.json({ entries: [], facultySummary: emptySummary() });
     }
 
-    const facultySummary = { foi: 0, sjever: 0, other: 0 };
+    const facultySummary = emptySummary();
     for (const r of facultyRows ?? []) {
-      const key = r.public_faculty as "foi" | "sjever" | "other";
+      const key = r.public_faculty as Faculty;
       if (key in facultySummary) {
         facultySummary[key] += period === "week" ? r.points_week : r.points_total;
       }

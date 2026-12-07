@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { IconChevronRight, IconFlame } from "@/components/Icons";
-import { FACULTY_LABELS, type Faculty } from "@/lib/constants";
+import { FACULTIES, FACULTY_LABELS, type Faculty } from "@/lib/constants";
 
 interface LeaderboardEntry {
   id: string;
@@ -27,9 +27,11 @@ export default function LjestvicaPage() {
   const [faculty, setFaculty] = useState<"all" | Faculty>("all");
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [facultySummary, setFacultySummary] = useState({
+  const [facultySummary, setFacultySummary] = useState<Record<Faculty, number>>({
     foi: 0,
     sjever: 0,
+    gfv: 0,
+    ttf: 0,
     other: 0,
   });
 
@@ -43,7 +45,14 @@ export default function LjestvicaPage() {
       .then((data) => {
         if (!active) return;
         setEntries(data.entries ?? []);
-        setFacultySummary(data.facultySummary ?? { foi: 0, sjever: 0, other: 0 });
+        setFacultySummary({
+          foi: 0,
+          sjever: 0,
+          gfv: 0,
+          ttf: 0,
+          other: 0,
+          ...(data.facultySummary ?? {}),
+        });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -53,12 +62,13 @@ export default function LjestvicaPage() {
     };
   }, [period, faculty]);
 
-  const foiSjeverTotal = facultySummary.foi + facultySummary.sjever;
-  const foiPct =
-    foiSjeverTotal > 0
-      ? Math.round((facultySummary.foi / foiSjeverTotal) * 100)
-      : 0;
-  const sjeverPct = foiSjeverTotal > 0 ? 100 - foiPct : 0;
+  const facultyRanking = FACULTIES.filter(
+    (f) => f !== "other" || facultySummary.other > 0
+  )
+    .map((f) => ({ key: f, pts: facultySummary[f] ?? 0 }))
+    .sort((a, b) => b.pts - a.pts);
+  const facultyTotal = facultyRanking.reduce((sum, item) => sum + item.pts, 0);
+  const maxFacultyPts = Math.max(1, ...facultyRanking.map((item) => item.pts));
 
   return (
     <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:px-6 md:pt-7">
@@ -94,51 +104,62 @@ export default function LjestvicaPage() {
         ))}
       </div>
 
-      {/* Single primary framed panel: FOI vs Sjever */}
+      {/* Single primary framed panel: Varaždin faculties breakdown */}
       <section className="surface-card p-4">
-        <div className="flex items-baseline justify-between text-sm">
-          <span>
-            <strong className="font-display font-bold text-[var(--fg)]">FOI</strong>{" "}
-            <span className="font-mono-num text-xs text-[var(--fg-muted)]">
-              {facultySummary.foi}
-            </span>
-          </span>
+        <div className="mb-3 flex items-baseline justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-[var(--fg)]">
+            Poredak fakulteta
+          </h2>
           <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-            {foiSjeverTotal > 0
+            {facultyTotal > 0
               ? period === "week"
-                ? "Tjedni omjer"
-                : "Ukupni omjer"
+                ? "Ovaj tjedan"
+                : "Ukupno"
               : "Čeka prve bodove"}
-          </span>
-          <span>
-            <span className="font-mono-num text-xs text-[var(--fg-muted)]">
-              {facultySummary.sjever}
-            </span>{" "}
-            <strong className="font-display font-bold text-[var(--fg)]">
-              Sjever
-            </strong>
           </span>
         </div>
 
-        <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
-          {foiSjeverTotal > 0 && (
-            <>
-              <div
-                className="accent-bg transition-all"
-                style={{ width: `${foiPct}%` }}
-              />
-              <div
-                className="bg-[var(--fg-subtle)] transition-all"
-                style={{ width: `${sjeverPct}%` }}
-              />
-            </>
-          )}
+        <div className="space-y-2">
+          {facultyRanking.map((item, idx) => {
+            const barPct =
+              facultyTotal > 0
+                ? Math.max(4, Math.round((item.pts / maxFacultyPts) * 100))
+                : 0;
+            return (
+              <div key={item.key} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span
+                    className={
+                      idx === 0 && item.pts > 0
+                        ? "font-bold text-[var(--fg)]"
+                        : "text-[var(--fg-muted)]"
+                    }
+                  >
+                    {FACULTY_LABELS[item.key].short}
+                  </span>
+                  <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
+                    {item.pts}
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
+                  {barPct > 0 && (
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        idx === 0 ? "accent-bg" : "bg-[var(--fg-subtle)]/70"
+                      }`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
       {/* Faculty filter chips */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", "foi", "sjever", "other"] as const).map((f) => (
+        {(["all", ...FACULTIES] as const).map((f) => (
           <button
             key={f}
             type="button"

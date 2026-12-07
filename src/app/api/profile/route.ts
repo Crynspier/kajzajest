@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserLevel } from "@/lib/algorithms";
+import { FACULTIES } from "@/lib/constants";
 import { RESERVED_HANDLES, sanitizeUserText } from "@/lib/sanitize";
 import { ensureUserProfile } from "@/lib/server/points";
 import { checkRateLimit, getClientIp } from "@/lib/server/rateLimit";
@@ -45,7 +46,7 @@ const UpdateProfileSchema = z.object({
       "Taj profilni link je rezerviran."
     )
     .optional(),
-  faculty: z.enum(["foi", "sjever", "other"]).nullable().optional(),
+  faculty: z.enum(FACULTIES).nullable().optional(),
   is_anonymous: z.boolean().optional(),
   hide_faculty_when_anon: z.boolean().optional(),
   avatar_source: z.enum(["google", "discord", "monogram"]).optional(),
