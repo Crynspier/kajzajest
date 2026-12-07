@@ -62,13 +62,20 @@ export default function LjestvicaPage() {
     };
   }, [period, faculty]);
 
+  const FACULTY_BAR_TONES = [
+    "var(--brand)",
+    "var(--q-med)",
+    "var(--fg-muted)",
+    "var(--fg-subtle)",
+    "var(--border-strong)",
+  ] as const;
+
   const facultyRanking = FACULTIES.filter(
     (f) => f !== "other" || facultySummary.other > 0
   )
     .map((f) => ({ key: f, pts: facultySummary[f] ?? 0 }))
     .sort((a, b) => b.pts - a.pts);
   const facultyTotal = facultyRanking.reduce((sum, item) => sum + item.pts, 0);
-  const maxFacultyPts = Math.max(1, ...facultyRanking.map((item) => item.pts));
 
   return (
     <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:px-6 md:pt-7">
@@ -104,54 +111,80 @@ export default function LjestvicaPage() {
         ))}
       </div>
 
-      {/* Single primary framed panel: Varaždin faculties breakdown */}
+      {/* Single primary framed panel: proportional points ratio across faculties */}
       <section className="surface-card p-4">
-        <div className="mb-3 flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline justify-between gap-2">
           <h2 className="font-display text-sm font-bold text-[var(--fg)]">
-            Poredak fakulteta
+            Omjer bodova po fakultetima
           </h2>
           <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
             {facultyTotal > 0
               ? period === "week"
-                ? "Ovaj tjedan"
-                : "Ukupno"
+                ? "Tjedni omjer"
+                : "Ukupni omjer"
               : "Čeka prve bodove"}
           </span>
         </div>
 
-        <div className="space-y-2">
+        {/* Stacked proportional ratio bar */}
+        <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-[var(--border)]">
+          {facultyTotal > 0 &&
+            facultyRanking.map((item, idx) => {
+              if (item.pts <= 0) return null;
+              const pct = (item.pts / facultyTotal) * 100;
+              return (
+                <div
+                  key={item.key}
+                  className="h-full transition-all"
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor:
+                      FACULTY_BAR_TONES[idx % FACULTY_BAR_TONES.length],
+                  }}
+                />
+              );
+            })}
+        </div>
+
+        {/* Compact share legend */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
           {facultyRanking.map((item, idx) => {
-            const barPct =
+            const sharePct =
               facultyTotal > 0
-                ? Math.max(4, Math.round((item.pts / maxFacultyPts) * 100))
+                ? Math.round((item.pts / facultyTotal) * 100)
                 : 0;
             return (
-              <div key={item.key} className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span
-                    className={
-                      idx === 0 && item.pts > 0
-                        ? "font-bold text-[var(--fg)]"
-                        : "text-[var(--fg-muted)]"
-                    }
-                  >
-                    {FACULTY_LABELS[item.key].short}
+              <span
+                key={item.key}
+                className="inline-flex items-center gap-1.5"
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor:
+                      item.pts > 0
+                        ? FACULTY_BAR_TONES[idx % FACULTY_BAR_TONES.length]
+                        : "var(--border-strong)",
+                  }}
+                />
+                <span
+                  className={
+                    item.pts > 0
+                      ? "font-medium text-[var(--fg)]"
+                      : "text-[var(--fg-subtle)]"
+                  }
+                >
+                  {FACULTY_LABELS[item.key].short}
+                </span>
+                <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
+                  {sharePct}%
+                </span>
+                {item.pts > 0 && (
+                  <span className="font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                    ({item.pts})
                   </span>
-                  <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
-                    {item.pts}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
-                  {barPct > 0 && (
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        idx === 0 ? "accent-bg" : "bg-[var(--fg-subtle)]/70"
-                      }`}
-                      style={{ width: `${barPct}%` }}
-                    />
-                  )}
-                </div>
-              </div>
+                )}
+              </span>
             );
           })}
         </div>
