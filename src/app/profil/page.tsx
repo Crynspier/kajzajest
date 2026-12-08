@@ -65,8 +65,10 @@ const REASON_LABELS: Record<string, string> = {
 };
 
 export default function ProfilPage() {
-  const { toast, authReady, getTurnstileToken } = useApp();
+  const { toast, authReady, getTurnstileToken, ensureAuthSession, refreshLive } =
+    useApp();
   const [loading, setLoading] = useState(true);
+  const [startingGuest, setStartingGuest] = useState(false);
   const [saving, setSaving] = useState(false);
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
@@ -283,12 +285,27 @@ export default function ProfilPage() {
   async function handleSignOut() {
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
-    const captchaToken = (await getTurnstileToken()) ?? undefined;
-    await supabase.auth
-      .signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined)
-      .catch(() => {});
-    toast("Odjavljen si. Nastavljaš kao anonimni gost.", "info");
-    await loadProfile();
+    setUser(null);
+    setProfile(null);
+    setRecentPoints([]);
+    toast("Odjavljen si.", "info");
+    await refreshLive({ includeMe: true, force: false });
+  }
+
+  async function startGuestSession() {
+    if (startingGuest) return;
+    setStartingGuest(true);
+    try {
+      const ok = await ensureAuthSession();
+      if (!ok) {
+        toast("Nije moguće pokrenuti gost sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
+      await loadProfile();
+      toast("Gost sesija aktivirana na ovom uređaju.", "success");
+    } finally {
+      setStartingGuest(false);
+    }
   }
 
   const providers = new Set(user?.providers ?? []);
@@ -494,6 +511,24 @@ export default function ProfilPage() {
 
         {/* RIGHT: Privacy, Nickname & Recent Activity */}
         <div className="space-y-6">
+          {!profile && (
+            <section className="hairline-section space-y-3 md:border-t-0 md:pt-0">
+              <h2 className="font-display text-base font-bold text-[var(--fg)]">
+                Postavke profila
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--fg-muted)]">
+                Prijavi se putem Googlea, Discorda ili emaila, ili aktiviraj gost profil ako želiš postaviti nadimak i fakultet bez registracije.
+              </p>
+              <button
+                type="button"
+                disabled={startingGuest}
+                onClick={startGuestSession}
+                className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-bold text-[var(--fg)] transition hover:border-[var(--brand-border)] disabled:opacity-50"
+              >
+                {startingGuest ? "Aktiviranje..." : "Nastavi kao gost"}
+              </button>
+            </section>
+          )}
           {profile && (
             <form
               onSubmit={saveProfile}

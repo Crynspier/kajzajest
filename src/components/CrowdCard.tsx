@@ -35,7 +35,14 @@ interface CrowdCardProps {
 }
 
 export function CrowdCard({ lineCode, state }: CrowdCardProps) {
-  const { live, getGpsPosition, getTurnstileToken, refreshLive, toast } = useApp();
+  const {
+    live,
+    getGpsPosition,
+    getTurnstileToken,
+    ensureAuthSession,
+    refreshLive,
+    toast,
+  } = useApp();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedMode, setSelectedMode] = useState<Line2Mode>(
@@ -63,6 +70,11 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),

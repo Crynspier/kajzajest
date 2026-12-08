@@ -61,6 +61,7 @@ export default function HomePage() {
     checkInNow,
     getGpsPosition,
     getTurnstileToken,
+    ensureAuthSession,
     devSimulateGps,
     setDevSimulateGps,
     canDevSimulate,
@@ -168,6 +169,11 @@ export default function HomePage() {
     if (pultBusy) return;
     setPultBusy(true);
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),
@@ -322,7 +328,34 @@ export default function HomePage() {
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.06fr_0.94fr] md:items-start md:gap-8">
         {/* LEFT COLUMN: Primary Hero Panel + GPS strip */}
         <div className="flex flex-col gap-3">
-          {schedule && isOpen ? (
+          {live.loading && !schedule ? (
+            <section
+              aria-busy="true"
+              aria-label="Učitavanje stanja menze"
+              className="surface-card min-h-[280px] overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 pb-3 pt-4">
+                <div className="h-4 w-36 animate-pulse rounded bg-[var(--border)]" />
+                <div className="h-3.5 w-20 animate-pulse rounded bg-[var(--border)]" />
+              </div>
+              <div className="space-y-2.5 px-4 pb-4">
+                <div className="h-1.5 w-full animate-pulse rounded-full bg-[var(--border)]" />
+                <div className="h-9 w-full animate-pulse rounded-xl bg-[var(--surface-raised)]" />
+              </div>
+              <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)]">
+                <div className="space-y-2.5 p-4">
+                  <div className="h-3 w-16 animate-pulse rounded bg-[var(--border)]" />
+                  <div className="h-6 w-24 animate-pulse rounded bg-[var(--border)]" />
+                  <div className="h-3 w-20 animate-pulse rounded bg-[var(--border)]" />
+                </div>
+                <div className="space-y-2.5 p-4">
+                  <div className="h-3 w-16 animate-pulse rounded bg-[var(--border)]" />
+                  <div className="h-6 w-24 animate-pulse rounded bg-[var(--border)]" />
+                  <div className="h-3 w-20 animate-pulse rounded bg-[var(--border)]" />
+                </div>
+              </div>
+            </section>
+          ) : schedule && isOpen ? (
             <section className="surface-card overflow-hidden">
               {/* Live status header */}
               <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-3.5">
@@ -539,15 +572,25 @@ export default function HomePage() {
           )}
 
           {/* Typical hourly crowd profile for today */}
-          {live.hourlyCrowd.length > 0 && (
-            <HourlyCrowdChart
-              points={live.hourlyCrowd}
-              currentHour={
-                schedule?.zagrebTime
-                  ? Number(schedule.zagrebTime.split(":")[0])
-                  : null
-              }
-            />
+          {live.loading && live.hourlyCrowd.length === 0 ? (
+            <section className="hairline-section">
+              <div className="mb-2.5 flex items-baseline justify-between">
+                <div className="h-3.5 w-32 animate-pulse rounded bg-[var(--border)]" />
+                <div className="h-3 w-24 animate-pulse rounded bg-[var(--border)]" />
+              </div>
+              <div className="h-[66px] w-full animate-pulse rounded-lg bg-[var(--surface)]" />
+            </section>
+          ) : (
+            live.hourlyCrowd.length > 0 && (
+              <HourlyCrowdChart
+                points={live.hourlyCrowd}
+                currentHour={
+                  schedule?.zagrebTime
+                    ? Number(schedule.zagrebTime.split(":")[0])
+                    : null
+                }
+              />
+            )
           )}
 
           {/* Dev-only GPS Simulator strip */}
@@ -593,7 +636,13 @@ export default function HomePage() {
               )}
             </div>
 
-            {pultEntries.length > 0 ? (
+            {live.loading && pultEntries.length === 0 ? (
+              <div className="flex flex-wrap gap-2">
+                <div className="h-8 w-28 animate-pulse rounded-full bg-[var(--surface)]" />
+                <div className="h-8 w-24 animate-pulse rounded-full bg-[var(--surface)]" />
+                <div className="h-8 w-20 animate-pulse rounded-full bg-[var(--surface)]" />
+              </div>
+            ) : pultEntries.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {pultEntries.map((entry) => {
                   const isSoldOut = entry.availability_status === "sold_out";
@@ -655,7 +704,16 @@ export default function HomePage() {
               </Link>
             </div>
 
-            {activeMealEntries.length > 0 ? (
+            {live.loading && activeMealEntries.length === 0 ? (
+              <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex items-center justify-between py-3">
+                    <div className="h-4 w-44 animate-pulse rounded bg-[var(--surface)]" />
+                    <div className="h-3.5 w-14 animate-pulse rounded bg-[var(--surface)]" />
+                  </div>
+                ))}
+              </div>
+            ) : activeMealEntries.length > 0 ? (
               <GroupedMenuList
                 entries={activeMealEntries}
                 userRatings={live.userRatings}

@@ -41,7 +41,14 @@ export function DishRow({
   allowRating = true,
   hideGroupTag = false,
 }: DishRowProps) {
-  const { getGpsPosition, getTurnstileToken, live, refreshLive, toast } = useApp();
+  const {
+    getGpsPosition,
+    getTurnstileToken,
+    ensureAuthSession,
+    live,
+    refreshLive,
+    toast,
+  } = useApp();
   const [busy, setBusy] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -56,6 +63,11 @@ export function DishRow({
     if (busy) return;
     setBusy(true);
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),
@@ -113,6 +125,11 @@ export function DishRow({
     if (busy) return;
     setBusy(true);
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       let gpsPayload: Record<string, unknown> = {};
       if (!live.checkIn.active) {
         gpsPayload = { ...(await getGpsPosition()) };

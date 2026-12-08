@@ -66,6 +66,7 @@ export default function MeniPage() {
     selectMenuDate,
     getGpsPosition,
     getTurnstileToken,
+    ensureAuthSession,
     refreshLive,
     toast,
   } = useApp();
@@ -229,6 +230,11 @@ export default function MeniPage() {
     if (pendingPultIds.length === 0 || busyId) return;
     setBusyId("pult-batch");
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const gps = await getGpsPosition();
       let okCount = 0;
       let lastMsg = "";
@@ -281,6 +287,11 @@ export default function MeniPage() {
     if (customPultName.trim().length < 2 || busyId) return;
     setBusyId("pult-custom");
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),
@@ -321,6 +332,11 @@ export default function MeniPage() {
     if ((!selectedKnownDishId && customName.trim().length < 2) || busyId) return;
     setBusyId("line-dish");
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),
@@ -382,6 +398,11 @@ export default function MeniPage() {
     if (busyId) return;
     setBusyId(dishId);
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),

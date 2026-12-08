@@ -149,6 +149,7 @@ interface AppContextValue {
   selectMenuDate: (date: string) => void;
   getGpsPosition: () => Promise<GpsResult>;
   getTurnstileToken: () => Promise<string | null>;
+  ensureAuthSession: () => Promise<boolean>;
   checkInNow: () => Promise<boolean>;
   devSimulateGps: boolean;
   setDevSimulateGps: (v: boolean) => void;
@@ -210,6 +211,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const turnstileWidgetIdRef = useRef<string | null>(null);
   const turnstileQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const turnstileCancelRef = useRef<(() => void) | null>(null);
+  const authInitRef = useRef<Promise<boolean> | null>(null);
   const [turnstileInteractive, setTurnstileInteractive] = useState(false);
 
   const [pub, setPub] = useState<PublicLivePayload>({
@@ -519,12 +521,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return next;
   }, [ensureTurnstileScript]);
 
-  // Auth bootstrap + visibility-aware Realtime (disconnects when tab is hidden to save Free Tier sockets!)
-  // + jittered debounce (1.5s–4.5s) to eliminate Realtime thundering herd!
+  // Lazy on-demand guest session creation: never runs Turnstile or anonymous signup on passive reads!
+  const ensureAuthSession = useCallback(async (): Promise<boolean> => {
+    const supabase = createSupabaseBrowserClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session) return true;
+
+    if (authInitRef.current) return authInitRef.current;
+
+    const task = (async () => {
+      try {
+        const captchaToken = await getTurnstileToken();
+        const { data, error } = await supabase.auth.signInAnonymously(
+          captchaToken ? { options: { captchaToken } } : undefined
+        );
+        if (error || !data.session) return false;
+        await refreshMeState();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        authInitRef.current = null;
+      }
+    })();
+
+    authInitRef.current = task;
+    return task;
+  }, [getTurnstileToken, refreshMeState]);
+
+  // Fast initial load: fetch public /api/live immediately without waiting on Turnstile or guest signup.
+  // Visibility-aware Realtime connects after initial render and disconnects when tab is hidden.
   useEffect(() => {
     let active = true;
     const supabase = createSupabaseBrowserClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let realtimeStartTimer: number | null = null;
 
     const scheduleJitteredPublicRefresh = () => {
       if (realtimeTimer.current !== null) return; // coalesce burst events
@@ -555,6 +588,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const disconnectRealtime = () => {
+      if (realtimeStartTimer !== null) {
+        window.clearTimeout(realtimeStartTimer);
+        realtimeStartTimer = null;
+      }
       if (channel) {
         supabase.removeChannel(channel);
         channel = null;
@@ -565,28 +602,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    // 1. Immediately load public queue & menu data (zero auth/Turnstile blocking!)
+    fetchPublicLive(true);
+
+    // 2. Check existing local session only; never trigger Turnstile on page load
     (async () => {
       try {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        if (!session) {
-          const captchaToken = await getTurnstileToken();
-          await supabase.auth.signInAnonymously(
-            captchaToken ? { options: { captchaToken } } : undefined
-          );
+        if (active && session) {
+          refreshMeState();
         }
       } catch {
         // Read-only fallback
       } finally {
         if (active) {
           setAuthReady(true);
-          fetchPublicLive(true);
-          refreshMeState();
-          connectRealtime();
         }
       }
     })();
+
+    // 3. Connect Realtime after initial paint settles
+    realtimeStartTimer = window.setTimeout(() => {
+      realtimeStartTimer = null;
+      if (active) connectRealtime();
+    }, 1500);
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -610,7 +651,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       disconnectRealtime();
     };
-  }, [fetchPublicLive, getTurnstileToken, refreshMeState]);
+  }, [fetchPublicLive, refreshMeState]);
 
   const getGpsPosition = useCallback(async (): Promise<GpsResult> => {
     if (canDevSimulate && devSimulateGps) {
@@ -654,6 +695,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const checkInNow = useCallback(async (): Promise<boolean> => {
     try {
+      const hasSession = await ensureAuthSession();
+      if (!hasSession) {
+        toast("Nije moguće pokrenuti sesiju. Pokušaj ponovno.", "error");
+        return false;
+      }
       const [gps, turnstileToken] = await Promise.all([
         getGpsPosition(),
         getTurnstileToken(),
@@ -680,7 +726,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toast(err instanceof Error ? err.message : "GPS nije dostupan.", "error");
       return false;
     }
-  }, [getGpsPosition, getTurnstileToken, refreshMeState, toast]);
+  }, [ensureAuthSession, getGpsPosition, getTurnstileToken, refreshMeState, toast]);
 
   const value = useMemo(
     () => ({
@@ -689,6 +735,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectMenuDate,
       getGpsPosition,
       getTurnstileToken,
+      ensureAuthSession,
       checkInNow,
       devSimulateGps,
       setDevSimulateGps,
@@ -704,6 +751,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectMenuDate,
       getGpsPosition,
       getTurnstileToken,
+      ensureAuthSession,
       checkInNow,
       devSimulateGps,
       canDevSimulate,
