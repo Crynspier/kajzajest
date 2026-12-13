@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { computeLiveCrowdState } from "@/lib/algorithms";
 import type { MealPeriod } from "@/lib/constants";
 import {
+  findMenuSimilarities,
+  type MenuDayPeriodSnapshot,
+} from "@/lib/menuSimilarity";
+import {
   canConfirmMealPeriod,
   DEFAULT_SCHEDULE_RULES,
   getCurrentWeekDays,
@@ -32,6 +36,10 @@ export async function GET() {
     const weekSlots = getCurrentWeekDays(z.zagrebDate);
     const weekStart = weekSlots[0].date;
     const weekEnd = weekSlots[weekSlots.length - 1].date;
+    const [wsY, wsM, wsD] = weekStart.split("-").map(Number);
+    const historyStart = new Date(Date.UTC(wsY, (wsM || 1) - 1, (wsD || 1) - 90))
+      .toISOString()
+      .slice(0, 10);
     const cutoffIso = new Date(now.getTime() - 45 * 60_000).toISOString();
 
     const [
@@ -41,6 +49,7 @@ export async function GET() {
       weekEntriesRes,
       changesRes,
       catalogRes,
+      archiveMenusRes,
     ] = await Promise.all([
       db
         .from("schedule_rules")
@@ -79,6 +88,14 @@ export async function GET() {
         )
         .eq("is_curated", true)
         .order("name", { ascending: true }),
+      db
+        .from("daily_menu_entries")
+        .select("menu_date, meal_period, menu_group, dish_id, dish:dish_catalog (name, category)")
+        .eq("source", "official")
+        .in("meal_period", ["breakfast", "lunch", "dinner"])
+        .gte("menu_date", historyStart)
+        .lte("menu_date", weekEnd)
+        .limit(2500),
     ]);
 
     if (scheduleRes.error && scheduleRes.error.code === "42P01") {
@@ -97,6 +114,7 @@ export async function GET() {
           hourlyCrowd: [],
           weekEntries: [],
           weekMenuChanges: [],
+          weekMenuSimilarities: [],
           pultCatalog: [],
           orderCatalog: [],
           knownDishes: [],
@@ -199,6 +217,30 @@ export async function GET() {
       periods.map((p) => [p, canConfirmMealPeriod(schedule, schedule.zagrebDate, p)])
     );
 
+    // Compute high-confidence historical menu repeats & consecutive-day copy-paste alerts
+    const snapMap = new Map<string, MenuDayPeriodSnapshot>();
+    for (const raw of archiveMenusRes.data ?? []) {
+      const dishObj = Array.isArray(raw.dish) ? raw.dish[0] : raw.dish;
+      if (!dishObj?.name) continue;
+      const period = raw.meal_period as "breakfast" | "lunch" | "dinner";
+      const key = `${raw.menu_date}|${period}`;
+      let snap = snapMap.get(key);
+      if (!snap) {
+        snap = { menu_date: raw.menu_date, meal_period: period, dishes: [] };
+        snapMap.set(key, snap);
+      }
+      snap.dishes.push({
+        dish_id: raw.dish_id,
+        name: dishObj.name,
+        category: dishObj.category,
+        menu_group: raw.menu_group ?? null,
+      });
+    }
+    const weekMenuSimilarities = findMenuSimilarities(
+      Array.from(snapMap.values()),
+      new Set(weekSlots.map((w) => w.date))
+    );
+
     return NextResponse.json(
       {
         needsMigration: false,
@@ -213,6 +255,7 @@ export async function GET() {
         hourlyCrowd,
         weekEntries,
         weekMenuChanges,
+        weekMenuSimilarities,
         pultCatalog,
         orderCatalog,
         knownDishes,

@@ -16,6 +16,7 @@ import type {
   LineCode,
   MealPeriod,
 } from "@/lib/constants";
+import type { MenuSimilarityMatch } from "@/lib/menuSimilarity";
 import {
   canConfirmMealPeriod,
   type MealConfirmPermission,
@@ -94,6 +95,7 @@ interface PublicLivePayload {
   hourlyCrowd: HourlyCrowdPoint[];
   weekEntries: DailyMenuEntry[];
   weekMenuChanges: MenuChangeItem[];
+  weekMenuSimilarities: MenuSimilarityMatch[];
   pultCatalog: DishCatalogItem[];
   orderCatalog: DishCatalogItem[];
   knownDishes: DishCatalogItem[];
@@ -120,6 +122,7 @@ export interface LiveDataState {
   hourlyCrowd: HourlyCrowdPoint[];
   entries: DailyMenuEntry[];
   menuChanges: MenuChangeItem[];
+  menuSimilarities: MenuSimilarityMatch[];
   pultCatalog: DishCatalogItem[];
   orderCatalog: DishCatalogItem[];
   knownDishes: DishCatalogItem[];
@@ -224,6 +227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     hourlyCrowd: [],
     weekEntries: [],
     weekMenuChanges: [],
+    weekMenuSimilarities: [],
     pultCatalog: [],
     orderCatalog: [],
     knownDishes: [],
@@ -300,6 +304,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           hourlyCrowd: data.hourlyCrowd ?? [],
           weekEntries: data.weekEntries ?? data.entries ?? [],
           weekMenuChanges: data.weekMenuChanges ?? data.menuChanges ?? [],
+          weekMenuSimilarities: data.weekMenuSimilarities ?? [],
           pultCatalog: data.pultCatalog ?? [],
           orderCatalog: data.orderCatalog ?? [],
           knownDishes: data.knownDishes ?? [],
@@ -343,6 +348,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const menuChanges = activeDate
       ? pub.weekMenuChanges.filter((c) => c.menu_date === activeDate)
       : pub.weekMenuChanges;
+    const menuSimilarities = activeDate
+      ? pub.weekMenuSimilarities.filter((s) => s.menu_date === activeDate)
+      : pub.weekMenuSimilarities;
     const mealPermissions: Partial<Record<MealPeriod, MealConfirmPermission>> =
       pub.schedule && activeDate
         ? Object.fromEntries(
@@ -361,6 +369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       hourlyCrowd: pub.hourlyCrowd,
       entries,
       menuChanges,
+      menuSimilarities,
       pultCatalog: pub.pultCatalog,
       orderCatalog: pub.orderCatalog,
       knownDishes: pub.knownDishes,

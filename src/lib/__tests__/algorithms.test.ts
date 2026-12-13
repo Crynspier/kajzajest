@@ -18,6 +18,11 @@ import {
   resolveScheduleStatus,
 } from "../schedule";
 import {
+  compareMenuSnapshots,
+  findMenuSimilarities,
+  type MenuDayPeriodSnapshot,
+} from "../menuSimilarity";
+import {
   isValidDishName,
   sanitizeSafeRedirectPath,
   sanitizeUserText,
@@ -280,5 +285,88 @@ describe("Input sanitization & open-redirect protection", () => {
     assert.equal(isValidDishName(sanitizeUserText("!!!", 64)), false);
     assert.equal(isValidDishName(sanitizeUserText("...", 64)), false);
     assert.equal(isValidDishName(sanitizeUserText("Palačinke s nutellom", 64)), true);
+  });
+});
+
+describe("Historical menu similarity & SCVZ copy-paste detection", () => {
+  const baseSatDinner: MenuDayPeriodSnapshot = {
+    menu_date: "2026-12-12",
+    meal_period: "dinner",
+    dishes: [
+      { dish_id: "d1", name: "Juha od rajčice", category: "soup", menu_group: "Meni 1" },
+      { dish_id: "d2", name: "PiIeći file s roštilja", category: "main", menu_group: "Meni 1" },
+      { dish_id: "d3", name: "Riža", category: "side", menu_group: "Meni 1" },
+      { dish_id: "d4", name: "Pohana tikvica", category: "main", menu_group: "Vege" },
+      { dish_id: "d5", name: "Zelena salata", category: "salad", menu_group: "Meni 1 · Vege" },
+      { dish_id: "d6", name: "Kompot od breskve", category: "extra", menu_group: "Meni 1" },
+    ],
+  };
+
+  it("flags consecutive-day SCVZ copy-paste even with minor typos", () => {
+    const sunDinner: MenuDayPeriodSnapshot = {
+      menu_date: "2026-12-13",
+      meal_period: "dinner",
+      dishes: [
+        { dish_id: "d1", name: "Juha od rajčice", category: "soup", menu_group: "Meni 1" },
+        { dish_id: "d2b", name: "Pileći file s roštilja", category: "main", menu_group: "Meni 1" },
+        { dish_id: "d3", name: "Riža", category: "side", menu_group: "Meni 1" },
+        { dish_id: "d4b", name: "Pohane tikvice", category: "main", menu_group: "Vege" },
+        { dish_id: "d5", name: "Zelena salata", category: "salad", menu_group: "Meni 1 · Vege" },
+        { dish_id: "d6", name: "Kompot od breskve", category: "extra", menu_group: "Meni 1" },
+      ],
+    };
+
+    const match = compareMenuSnapshots(baseSatDinner, sunDinner);
+    assert.ok(match);
+    assert.equal(match.isSuspectedCopyPaste, true);
+    assert.equal(match.daysAgo, 1);
+    assert.ok(match.similarityPct >= 95);
+    assert.equal(match.diff.length, 2);
+    assert.equal(match.diff[0].kind, "swap");
+  });
+
+  it("detects historical repeat menu and pairs swapped dishes cleanly", () => {
+    const twoWeeksLater: MenuDayPeriodSnapshot = {
+      menu_date: "2026-12-26",
+      meal_period: "dinner",
+      dishes: [
+        { dish_id: "d1", name: "Juha od rajčice", category: "soup", menu_group: "Meni 1" },
+        { dish_id: "d2", name: "PiIeći file s roštilja", category: "main", menu_group: "Meni 1" },
+        { dish_id: "d3_new", name: "Pire krumpir", category: "side", menu_group: "Meni 1" },
+        { dish_id: "d4", name: "Pohana tikvica", category: "main", menu_group: "Vege" },
+        { dish_id: "d5", name: "Zelena salata", category: "salad", menu_group: "Meni 1 · Vege" },
+        { dish_id: "d6", name: "Kompot od breskve", category: "extra", menu_group: "Meni 1" },
+      ],
+    };
+
+    const matches = findMenuSimilarities(
+      [baseSatDinner, twoWeeksLater],
+      new Set(["2026-12-26"])
+    );
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].daysAgo, 14);
+    assert.equal(matches[0].isSuspectedCopyPaste, false);
+    assert.ok(matches[0].similarityPct >= 70);
+    assert.deepEqual(matches[0].diff, [
+      { kind: "swap", group: "Meni 1", oldName: "Riža", newName: "Pire krumpir" },
+    ]);
+  });
+
+  it("avoids false positives on unrelated days sharing only staples", () => {
+    const unrelatedDay: MenuDayPeriodSnapshot = {
+      menu_date: "2026-12-15",
+      meal_period: "dinner",
+      dishes: [
+        { dish_id: "d1", name: "Juha od rajčice", category: "soup", menu_group: "Meni 1" },
+        { dish_id: "x1", name: "Bečki odrezak", category: "main", menu_group: "Meni 1" },
+        { dish_id: "x2", name: "Pommes frites", category: "side", menu_group: "Meni 1" },
+        { dish_id: "x3", name: "Pohani sir", category: "main", menu_group: "Vege" },
+        { dish_id: "d5", name: "Zelena salata", category: "salad", menu_group: "Meni 1 · Vege" },
+        { dish_id: "d6", name: "Kompot od breskve", category: "extra", menu_group: "Meni 1" },
+      ],
+    };
+
+    const match = compareMenuSnapshots(baseSatDinner, unrelatedDay);
+    assert.equal(match, null);
   });
 });

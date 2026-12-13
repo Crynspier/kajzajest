@@ -60,6 +60,11 @@ function formatCroatianDate(iso: string | null | undefined): string {
   return `${dow}, ${d}. ${mon}`;
 }
 
+function formatDaysAgoHr(days: number): string {
+  if (days % 10 === 1 && days % 100 !== 11) return `${days} dan`;
+  return `${days} dana`;
+}
+
 export default function MeniPage() {
   const {
     live,
@@ -100,6 +105,7 @@ export default function MeniPage() {
   const [pendingPultIds, setPendingPultIds] = useState<string[]>([]);
   const [customPultName, setCustomPultName] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [similaritySheetOpen, setSimilaritySheetOpen] = useState(false);
 
   useEffect(() => {
     if (tabInitialized) return;
@@ -197,6 +203,14 @@ export default function MeniPage() {
         activeTab === "orders" ? false : c.meal_period === activeTab
       ),
     [live.menuChanges, activeTab]
+  );
+
+  const tabSimilarity = useMemo(
+    () =>
+      activeTab === "orders"
+        ? null
+        : live.menuSimilarities.find((s) => s.meal_period === activeTab) ?? null,
+    [live.menuSimilarities, activeTab]
   );
 
   // Known SCVZ dishes from other days (excluding pult categories & dishes already listed in this tab)
@@ -609,6 +623,45 @@ export default function MeniPage() {
                 </button>
               )}
             </div>
+
+            {/* Historical menu repeat or suspected SCVZ copy-paste warning */}
+            {tabSimilarity && (
+              <button
+                type="button"
+                onClick={() => setSimilaritySheetOpen(true)}
+                className={`mb-3 flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                  tabSimilarity.isSuspectedCopyPaste
+                    ? "border-[var(--q-med)]/45 bg-[var(--surface)] hover:border-[var(--q-med)]"
+                    : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <div className="min-w-0">
+                  {tabSimilarity.isSuspectedCopyPaste ? (
+                    <>
+                      <p className="font-display font-bold text-[var(--q-med)]">
+                        Moguća greška u SCVZ objavi ({tabSimilarity.similarityPct}% isti kao jučer)
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--fg-muted)]">
+                        Gotovo identičan jelovniku od {formatCroatianDate(tabSimilarity.matchedDate).toLowerCase()} (moguć copy-paste).
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[var(--fg-muted)]">
+                      Sličan meni bio prije{" "}
+                      <strong className="font-medium text-[var(--fg)]">
+                        {formatDaysAgoHr(tabSimilarity.daysAgo)}
+                      </strong>{" "}
+                      <span className="font-mono-num text-[11px] text-[var(--brand-fg)]">
+                        · {tabSimilarity.similarityPct}% sličnosti
+                      </span>
+                    </p>
+                  )}
+                </div>
+                <span className="shrink-0 font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  {tabSimilarity.diff.length > 0 ? "Razlike ›" : "Detalji ›"}
+                </span>
+              </button>
+            )}
 
             {officialTabEntries.length > 0 ? (
               <GroupedMenuList
@@ -1050,6 +1103,83 @@ export default function MeniPage() {
             >
               Spremi prijavu
             </button>
+          </div>
+        )}
+      </BottomSheet>
+      {/* Bottom Sheet: Historical menu similarity & diff */}
+      <BottomSheet
+        open={similaritySheetOpen && Boolean(tabSimilarity)}
+        onClose={() => setSimilaritySheetOpen(false)}
+        title={
+          tabSimilarity?.isSuspectedCopyPaste
+            ? "Moguća greška u SCVZ objavi"
+            : "Usporedba s ranijim menijem"
+        }
+        subtitle={
+          tabSimilarity
+            ? `${formatCroatianDate(tabSimilarity.matchedDate)} (prije ${formatDaysAgoHr(tabSimilarity.daysAgo)}) · ${tabSimilarity.similarityPct}% sličnosti`
+            : undefined
+        }
+      >
+        {tabSimilarity && (
+          <div className="space-y-4 text-sm">
+            {tabSimilarity.isSuspectedCopyPaste && (
+              <p className="rounded-xl border border-[var(--q-med)]/35 bg-[var(--bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--fg-muted)]">
+                Jelovnik za ovaj termin gotovo se u potpunosti poklapa s jučerašnjim. Moguće je da je SCVZ greškom kopirao jelovnik od prethodnog dana ili da novi još nije ispravno objavljen.
+              </p>
+            )}
+
+            <div className="flex items-center justify-between border-y border-[var(--border)] py-2.5 font-mono-num text-xs text-[var(--fg-muted)]">
+              <span>Istih stavki: {tabSimilarity.identicalCount}</span>
+              <span>
+                Razlika:{" "}
+                {tabSimilarity.diff.length === 0
+                  ? "nema (100% isti)"
+                  : tabSimilarity.diff.length}
+              </span>
+            </div>
+
+            {tabSimilarity.diff.length === 0 ? (
+              <p className="text-xs leading-relaxed text-[var(--fg-muted)]">
+                Sve stavke jelovnika su potpuno identične onima od{" "}
+                {formatCroatianDate(tabSimilarity.matchedDate).toLowerCase()}.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {tabSimilarity.diff.map((item, idx) => (
+                  <li key={idx} className="py-2.5 text-xs leading-relaxed">
+                    {item.group && (
+                      <span className="mb-0.5 block font-mono-num text-[10px] text-[var(--fg-subtle)]">
+                        {item.group}
+                      </span>
+                    )}
+                    {item.kind === "swap" ? (
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-[var(--fg-subtle)] line-through">
+                          {item.oldName}
+                        </span>
+                        <span className="font-mono-num text-[var(--fg-subtle)]">
+                          →
+                        </span>
+                        <span className="font-medium text-[var(--fg)]">
+                          {item.newName}
+                        </span>
+                      </div>
+                    ) : item.kind === "removed" ? (
+                      <div className="flex items-baseline gap-2 text-[var(--fg-subtle)]">
+                        <span className="font-mono-num">−</span>
+                        <span className="line-through">{item.name}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-baseline gap-2 text-[var(--brand-fg)]">
+                        <span className="font-mono-num">+</span>
+                        <span className="font-medium">{item.name}</span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </BottomSheet>
