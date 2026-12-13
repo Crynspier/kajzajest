@@ -45,22 +45,25 @@ export function DesktopTopNav() {
           </span>
         </Link>
 
-        <nav aria-label="Glavna navigacija" className="flex items-center gap-1">
-          {NAV_ITEMS.map(({ href, label }) => {
-            const active =
-              href === "/"
-                ? pathname === "/"
-                : pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={`nav-pill font-mono-num ${active ? "accent-pill" : ""}`}
-              >
-                {label}
-              </Link>
-            );
-          })}
+        <nav aria-label="Glavna navigacija">
+          <ul className="flex items-center gap-1">
+            {NAV_ITEMS.map(({ href, label }) => {
+              const active =
+                href === "/"
+                  ? pathname === "/"
+                  : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    className={`nav-pill inline-block font-mono-num ${active ? "accent-pill" : ""}`}
+                  >
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
 
         <button
@@ -87,24 +90,25 @@ export function BottomNav() {
 
   return (
     <nav aria-label="Mobilna navigacija" className="nav-bottom">
-      <div className="nav-bottom-grid">
+      <ul className="nav-bottom-grid">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active =
             href === "/"
               ? pathname === "/"
               : pathname === href || pathname.startsWith(`${href}/`);
           return (
-            <Link
-              key={href}
-              href={href}
-              className={`nav-tab ${active ? "nav-tab-active" : ""}`}
-            >
-              <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 1.85 : 1.5} />
-              <span>{label}</span>
-            </Link>
+            <li key={href}>
+              <Link
+                href={href}
+                className={`nav-tab ${active ? "nav-tab-active" : ""}`}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 1.85 : 1.5} />
+                <span>{label}</span>
+              </Link>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </nav>
   );
 }

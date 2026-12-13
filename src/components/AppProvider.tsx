@@ -766,8 +766,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={value}>
       {children}
 
-      {TURNSTILE_SITE_KEY && (
-        <div
+      {TURNSTILE_SITE_KEY && authReady && (
+        <aside
           aria-hidden={!turnstileInteractive}
           className={
             turnstileInteractive
@@ -791,25 +791,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <div ref={turnstileContainerRef} />
-        </div>
+        </aside>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-2 px-4 md:bottom-6">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto rounded-full border px-4 py-2.5 text-center text-xs font-medium backdrop-blur-md transition-all ${
-              t.tone === "error"
-                ? "border-[var(--q-red)] bg-[var(--surface)] text-[var(--q-red)]"
-                : t.tone === "success"
-                  ? "border-[var(--brand-border)] bg-[var(--surface)] text-[var(--brand-fg)]"
-                  : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)]"
-            }`}
-          >
-            {t.message}
-          </div>
-        ))}
-      </div>
+      {toasts.length > 0 && (
+        <aside role="status" aria-live="polite" className="toast-stack">
+          {toasts.map((t) => (
+            <p
+              key={t.id}
+              className={`pointer-events-auto rounded-full border px-4 py-2.5 text-center text-xs font-medium backdrop-blur-md ${
+                t.tone === "error"
+                  ? "border-[var(--q-red)] bg-[var(--surface)] text-[var(--q-red)]"
+                  : t.tone === "success"
+                    ? "border-[var(--brand-border)] bg-[var(--surface)] text-[var(--brand-fg)]"
+                    : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--fg)]"
+              }`}
+            >
+              {t.message}
+            </p>
+          ))}
+        </aside>
+      )}
     </AppContext.Provider>
   );
 }

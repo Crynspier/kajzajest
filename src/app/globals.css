@@ -362,6 +362,26 @@ body {
       padding-inline: 1.5rem;
     }
   }
+
+  .toast-stack {
+    pointer-events: none;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 5rem;
+    z-index: 50;
+    margin-inline: auto;
+    display: flex;
+    max-width: 32rem;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-inline: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .toast-stack {
+      bottom: 1.5rem;
+    }
+  }
 }
 
 .pb-safe {

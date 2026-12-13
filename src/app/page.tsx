@@ -281,7 +281,7 @@ export default function HomePage() {
       </header>
 
       {/* Desktop quick action bar */}
-      <div className="hidden items-baseline justify-between gap-4 md:flex">
+      <header className="hidden items-baseline justify-between gap-4 md:flex">
         <div>
           <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
             Stanje uživo
@@ -310,49 +310,49 @@ export default function HomePage() {
             <span>Podijeli</span>
           </button>
         </div>
-      </div>
+      </header>
 
       <InstallBanner />
 
       {/* Setup warning if DB migrations missing */}
       {live.needsMigration && (
-        <div className="surface-card px-4 py-3 text-xs text-[var(--fg)]">
+        <aside className="surface-card px-4 py-3 text-xs text-[var(--fg)]">
           <p className="font-display font-bold">Baza još nije inicijalizirana</p>
           <p className="mt-1 text-[var(--fg-muted)]">
             Pokreni SQL migracije u Supabase SQL Editoru za tablice i početni katalog.
           </p>
-        </div>
+        </aside>
       )}
 
       {/* Main Responsive Grid: 1 col mobile, 2 cols desktop */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.06fr_0.94fr] md:items-start md:gap-8">
         {/* LEFT COLUMN: Primary Hero Panel + GPS strip */}
-        <div className="flex flex-col gap-3">
+        <section aria-label="Stanje redova" className="flex flex-col gap-3">
           {live.loading && !schedule ? (
-            <section
+            <article
               aria-busy="true"
               aria-label="Učitavanje stanja menze"
               className="surface-card flex min-h-[280px] flex-col justify-between p-4"
             >
-              <div className="flex items-baseline justify-between gap-2">
+              <header className="flex items-baseline justify-between gap-2">
                 <p className="font-display text-sm font-bold text-[var(--fg-muted)]">
                   Stanje redova uživo
                 </p>
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
                   Učitavanje…
                 </span>
-              </div>
+              </header>
               <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)] pt-4">
-                <div className="pr-3">
+                <article className="pr-3">
                   <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">Red 1</p>
                   <p className="mt-1 text-sm text-[var(--fg-muted)]">Dohvaćam…</p>
-                </div>
-                <div className="pl-4">
+                </article>
+                <article className="pl-4">
                   <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">Red 2</p>
                   <p className="mt-1 text-sm text-[var(--fg-muted)]">Dohvaćam…</p>
-                </div>
+                </article>
               </div>
-            </section>
+            </article>
           ) : schedule && isOpen ? (
             <section className="surface-card overflow-hidden">
               {/* Live status header */}
@@ -571,19 +571,19 @@ export default function HomePage() {
 
           {/* Typical hourly crowd profile for today */}
           {live.loading && live.hourlyCrowd.length === 0 ? (
-            <section className="hairline-section min-h-[92px]">
-              <div className="flex items-baseline justify-between gap-2">
+            <article className="hairline-section min-h-[92px]">
+              <header className="flex items-baseline justify-between gap-2">
                 <h2 className="font-display text-sm font-bold text-[var(--fg)]">
                   Tipična gužva danas
                 </h2>
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
                   Red 1 · po satima
                 </span>
-              </div>
+              </header>
               <p className="mt-3 text-xs text-[var(--fg-subtle)]">
                 Učitavanje prosjeka gužve…
               </p>
-            </section>
+            </article>
           ) : (
             live.hourlyCrowd.length > 0 && (
               <HourlyCrowdChart
@@ -616,13 +616,13 @@ export default function HomePage() {
               </button>
             </div>
           )}
-        </div>
+        </section>
 
         {/* RIGHT COLUMN: Hairline Sections (Pult + Aktualni meni) */}
-        <div className="flex flex-col gap-6">
+        <aside aria-label="Ponuda dana" className="flex flex-col gap-6">
           {/* Danas na pultu — clickable confirmation chips, NO Sparkles, NO card box */}
           <section className="hairline-section md:border-t-0 md:pt-0">
-            <div className="mb-3 flex items-baseline justify-between gap-2">
+            <header className="mb-3 flex items-baseline justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[var(--fg)]">
                 Na pultu danas
               </h2>
@@ -638,7 +638,7 @@ export default function HomePage() {
                   od {schedule?.openTime ?? "08:00"}
                 </span>
               )}
-            </div>
+            </header>
 
             {live.loading && pultEntries.length === 0 ? (
               <p className="text-sm text-[var(--fg-subtle)]">
@@ -692,7 +692,7 @@ export default function HomePage() {
 
           {/* Aktualni meni — printed-menu hairline list */}
           <section className="hairline-section">
-            <div className="mb-2 flex items-baseline justify-between gap-2">
+            <header className="mb-2 flex items-baseline justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[var(--fg)]">
                 {isOpen
                   ? MEAL_HEADINGS[activeMealPeriod] ?? "Aktualni meni"
@@ -704,7 +704,7 @@ export default function HomePage() {
               >
                 Cijeli tjedan →
               </Link>
-            </div>
+            </header>
 
             {live.loading && activeMealEntries.length === 0 ? (
               <p className="border-t border-[var(--border)] pt-3 text-sm text-[var(--fg-subtle)]">
@@ -729,7 +729,7 @@ export default function HomePage() {
               </p>
             )}
           </section>
-        </div>
+        </aside>
       </div>
 
       {/* Quick Bottom Sheet for Pult confirmation chips */}

@@ -66,14 +66,14 @@ export default function RootLayout({
             {children}
             <footer className="site-footer font-mono-num">
               <span>Kajzajest · Studentski restoran Varaždin</span>
-              <div className="flex items-center gap-4">
+              <nav aria-label="Podnožje" className="flex items-center gap-4">
                 <Link href="/info" className="hover:text-[var(--fg-muted)]">
                   Info
                 </Link>
                 <Link href="/privatnost" className="hover:text-[var(--fg-muted)]">
                   Privatnost
                 </Link>
-              </div>
+              </nav>
             </footer>
           </div>
           <BottomNav />
