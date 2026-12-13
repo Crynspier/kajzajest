@@ -36,8 +36,8 @@ export function DesktopTopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-40 hidden border-b border-[var(--border)] bg-[var(--bg)]/92 backdrop-blur-md md:block">
-      <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-6">
+    <header className="nav-top">
+      <div className="nav-top-inner">
         <Link href="/" className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-bold text-[var(--fg)]">
@@ -55,11 +55,7 @@ export function DesktopTopNav() {
               <Link
                 key={href}
                 href={href}
-                className={`rounded-full px-3.5 py-1.5 font-mono-num text-xs transition-colors ${
-                  active
-                    ? "accent-pill"
-                    : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                }`}
+                className={`nav-pill font-mono-num ${active ? "accent-pill" : ""}`}
               >
                 {label}
               </Link>
@@ -72,7 +68,7 @@ export function DesktopTopNav() {
           onClick={toggleDayNight}
           aria-label={isLight ? "Prebaci na tamnu temu" : "Prebaci na dnevnu temu"}
           title={isLight ? "Topli ugljen (tamno)" : "Dnevni papir (svijetlo)"}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-[11px] text-[var(--fg-muted)] transition hover:border-[var(--brand-border)] hover:text-[var(--fg)]"
+          className="btn-pill btn-pill-muted font-mono-num text-[11px]"
         >
           {isLight ? (
             <IconMoon className="h-3.5 w-3.5" />
@@ -90,11 +86,8 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav
-      aria-label="Mobilna navigacija"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md pb-safe md:hidden"
-    >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5">
+    <nav aria-label="Mobilna navigacija" className="nav-bottom">
+      <div className="nav-bottom-grid">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active =
             href === "/"
@@ -104,11 +97,7 @@ export function BottomNav() {
             <Link
               key={href}
               href={href}
-              className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] transition-colors ${
-                active
-                  ? "font-bold text-[var(--brand-fg)]"
-                  : "text-[var(--fg-subtle)] hover:text-[var(--fg-muted)]"
-              }`}
+              className={`nav-tab ${active ? "nav-tab-active" : ""}`}
             >
               <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 1.85 : 1.5} />
               <span>{label}</span>

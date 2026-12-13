@@ -234,14 +234,14 @@ export default function HomePage() {
   const pultCanVote = live.mealPermissions.all_day?.allowed ?? false;
 
   return (
-    <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:gap-7 md:px-6 md:pt-7">
+    <main className="page-main">
       {/* Clean Mobile Header (logo + Kajzajest only; desktop uses DesktopTopNav) */}
       <header className="flex items-center justify-between gap-2 md:hidden">
         <div className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8 shrink-0" />
-          <h1 className="font-display text-lg font-bold leading-none text-[var(--fg)]">
+          <span className="font-display text-lg font-bold leading-none text-[var(--fg)]">
             Kajzajest
-          </h1>
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -249,7 +249,7 @@ export default function HomePage() {
             type="button"
             onClick={toggleDayNight}
             aria-label={isLight ? "Tamna tema" : "Svijetla tema"}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
+            className="btn-icon"
           >
             {isLight ? (
               <IconMoon className="h-3.5 w-3.5" />
@@ -262,7 +262,7 @@ export default function HomePage() {
             type="button"
             onClick={handleRefresh}
             aria-label="Osvježi podatke"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
+            className="btn-icon"
           >
             <IconRefresh
               className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -272,7 +272,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={handleShare}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-[11px] text-[var(--fg)] transition hover:border-[var(--brand-border)]"
+            className="btn-pill font-mono-num text-[11px]"
           >
             <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
             <span>Podijeli</span>
@@ -294,7 +294,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={handleRefresh}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-xs text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
+            className="btn-pill btn-pill-muted font-mono-num"
           >
             <IconRefresh
               className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -304,7 +304,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={handleShare}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 font-mono-num text-xs text-[var(--fg)] transition hover:border-[var(--brand-border)]"
+            className="btn-pill font-mono-num"
           >
             <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
             <span>Podijeli</span>
@@ -316,7 +316,7 @@ export default function HomePage() {
 
       {/* Setup warning if DB migrations missing */}
       {live.needsMigration && (
-        <div className="rounded-xl border border-[var(--q-med)]/40 bg-[var(--surface)] px-4 py-3 text-xs text-[var(--fg)]">
+        <div className="surface-card px-4 py-3 text-xs text-[var(--fg)]">
           <p className="font-display font-bold">Baza još nije inicijalizirana</p>
           <p className="mt-1 text-[var(--fg-muted)]">
             Pokreni SQL migracije u Supabase SQL Editoru za tablice i početni katalog.
@@ -332,26 +332,24 @@ export default function HomePage() {
             <section
               aria-busy="true"
               aria-label="Učitavanje stanja menze"
-              className="surface-card min-h-[280px] overflow-hidden"
+              className="surface-card flex min-h-[280px] flex-col justify-between p-4"
             >
-              <div className="flex items-center justify-between px-4 pb-3 pt-4">
-                <div className="h-4 w-36 animate-pulse rounded bg-[var(--border)]" />
-                <div className="h-3.5 w-20 animate-pulse rounded bg-[var(--border)]" />
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-display text-sm font-bold text-[var(--fg-muted)]">
+                  Stanje redova uživo
+                </p>
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Učitavanje…
+                </span>
               </div>
-              <div className="space-y-2.5 px-4 pb-4">
-                <div className="h-1.5 w-full animate-pulse rounded-full bg-[var(--border)]" />
-                <div className="h-9 w-full animate-pulse rounded-xl bg-[var(--surface-raised)]" />
-              </div>
-              <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)]">
-                <div className="space-y-2.5 p-4">
-                  <div className="h-3 w-16 animate-pulse rounded bg-[var(--border)]" />
-                  <div className="h-6 w-24 animate-pulse rounded bg-[var(--border)]" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-[var(--border)]" />
+              <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)] pt-4">
+                <div className="pr-3">
+                  <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">Red 1</p>
+                  <p className="mt-1 text-sm text-[var(--fg-muted)]">Dohvaćam…</p>
                 </div>
-                <div className="space-y-2.5 p-4">
-                  <div className="h-3 w-16 animate-pulse rounded bg-[var(--border)]" />
-                  <div className="h-6 w-24 animate-pulse rounded bg-[var(--border)]" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-[var(--border)]" />
+                <div className="pl-4">
+                  <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">Red 2</p>
+                  <p className="mt-1 text-sm text-[var(--fg-muted)]">Dohvaćam…</p>
                 </div>
               </div>
             </section>
@@ -573,12 +571,18 @@ export default function HomePage() {
 
           {/* Typical hourly crowd profile for today */}
           {live.loading && live.hourlyCrowd.length === 0 ? (
-            <section className="hairline-section">
-              <div className="mb-2.5 flex items-baseline justify-between">
-                <div className="h-3.5 w-32 animate-pulse rounded bg-[var(--border)]" />
-                <div className="h-3 w-24 animate-pulse rounded bg-[var(--border)]" />
+            <section className="hairline-section min-h-[92px]">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-display text-sm font-bold text-[var(--fg)]">
+                  Tipična gužva danas
+                </h2>
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  Red 1 · po satima
+                </span>
               </div>
-              <div className="h-[66px] w-full animate-pulse rounded-lg bg-[var(--surface)]" />
+              <p className="mt-3 text-xs text-[var(--fg-subtle)]">
+                Učitavanje prosjeka gužve…
+              </p>
             </section>
           ) : (
             live.hourlyCrowd.length > 0 && (
@@ -637,11 +641,9 @@ export default function HomePage() {
             </div>
 
             {live.loading && pultEntries.length === 0 ? (
-              <div className="flex flex-wrap gap-2">
-                <div className="h-8 w-28 animate-pulse rounded-full bg-[var(--surface)]" />
-                <div className="h-8 w-24 animate-pulse rounded-full bg-[var(--surface)]" />
-                <div className="h-8 w-20 animate-pulse rounded-full bg-[var(--surface)]" />
-              </div>
+              <p className="text-sm text-[var(--fg-subtle)]">
+                Učitavanje ponude na pultu…
+              </p>
             ) : pultEntries.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {pultEntries.map((entry) => {
@@ -705,14 +707,9 @@ export default function HomePage() {
             </div>
 
             {live.loading && activeMealEntries.length === 0 ? (
-              <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex items-center justify-between py-3">
-                    <div className="h-4 w-44 animate-pulse rounded bg-[var(--surface)]" />
-                    <div className="h-3.5 w-14 animate-pulse rounded bg-[var(--surface)]" />
-                  </div>
-                ))}
-              </div>
+              <p className="border-t border-[var(--border)] pt-3 text-sm text-[var(--fg-subtle)]">
+                Učitavanje današnjeg jelovnika…
+              </p>
             ) : activeMealEntries.length > 0 ? (
               <GroupedMenuList
                 entries={activeMealEntries}
