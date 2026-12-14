@@ -490,7 +490,7 @@ export default function MeniPage() {
                   setPendingPultIds([]);
                   selectMenuDate(d.date);
                 }}
-                className={`flex flex-col items-center rounded-xl border py-2 text-center transition ${
+                className={`pressable flex min-h-[48px] flex-col items-center justify-center rounded-xl border py-2 text-center ${
                   selected
                     ? "accent-pill"
                     : d.isToday

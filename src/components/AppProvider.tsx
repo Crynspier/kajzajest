@@ -808,7 +808,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           {toasts.map((t) => (
             <p
               key={t.id}
-              className={`pointer-events-auto rounded-full border px-4 py-2.5 text-center text-xs font-medium backdrop-blur-md ${
+              className={`toast-item pointer-events-auto rounded-full border px-4 py-2.5 text-center text-xs font-medium backdrop-blur-md ${
                 t.tone === "error"
                   ? "border-[var(--q-red)] bg-[var(--surface)] text-[var(--q-red)]"
                   : t.tone === "success"

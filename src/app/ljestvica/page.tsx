@@ -197,7 +197,7 @@ export default function LjestvicaPage() {
             key={f}
             type="button"
             onClick={() => setFaculty(f)}
-            className={`rounded-full border px-3 py-1 font-mono-num text-[11px] transition ${
+            className={`pressable min-h-[38px] rounded-full border px-3.5 py-1.5 font-mono-num text-[11px] ${
               faculty === f
                 ? "accent-pill"
                 : "border-[var(--border)] bg-transparent text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg)]"

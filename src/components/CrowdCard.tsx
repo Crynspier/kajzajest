@@ -127,7 +127,7 @@ export function CrowdCard({ lineCode, state }: CrowdCardProps) {
         type="button"
         onClick={openSheet}
         disabled={isMenzaClosed}
-        className="group flex flex-col justify-between gap-2.5 p-4 text-left transition-colors hover:bg-[var(--surface-raised)] disabled:cursor-default disabled:hover:bg-transparent"
+        className="pressable group flex min-h-[120px] flex-col justify-between gap-2.5 p-4 text-left hover:bg-[var(--surface-raised)] disabled:cursor-default disabled:hover:bg-transparent"
       >
         <div className="flex w-full items-baseline justify-between gap-2">
           <span className="font-display text-[13px] font-bold text-[var(--fg)]">

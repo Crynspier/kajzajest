@@ -36,7 +36,7 @@ export function BottomSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:items-center md:p-4"
+      className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:items-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -44,7 +44,7 @@ export function BottomSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface)] px-5 pb-6 pt-3 text-[var(--fg)] transition-transform md:max-w-md md:rounded-2xl md:border md:pb-5">
+      <div className="sheet-panel w-full max-w-lg rounded-t-2xl border-t border-[var(--border-strong)] bg-[var(--surface)] px-5 pb-6 pt-3 text-[var(--fg)] md:max-w-md md:rounded-2xl md:border md:pb-5">
         {/* Drag handle (mobile) */}
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)] md:hidden" />
 
@@ -61,7 +61,7 @@ export function BottomSheet({
             type="button"
             onClick={onClose}
             aria-label="Zatvori"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--fg-muted)] transition hover:text-[var(--fg)]"
+            className="btn-icon shrink-0"
           >
             <IconX className="h-3.5 w-3.5" />
           </button>

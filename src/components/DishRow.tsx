@@ -178,7 +178,7 @@ export function DishRow({
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        className={`group flex w-full items-baseline justify-between gap-3 text-left transition-colors hover:bg-[var(--surface-raised)]/50 ${
+        className={`pressable group flex min-h-[44px] w-full items-center justify-between gap-3 text-left hover:bg-[var(--surface-raised)]/50 ${
           hideGroupTag ? "py-2.5" : "py-3"
         }`}
       >
@@ -276,7 +276,7 @@ export function DishRow({
                       type="button"
                       disabled={busy}
                       onClick={() => voteStatus("available")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      className={`pressable flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border py-3 text-xs font-medium disabled:opacity-50 ${
                         userVote === "available"
                           ? "accent-pill"
                           : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand-border)]"
@@ -292,7 +292,7 @@ export function DishRow({
                       type="button"
                       disabled={busy}
                       onClick={() => voteStatus("low")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      className={`pressable flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border py-3 text-xs font-medium disabled:opacity-50 ${
                         userVote === "low"
                           ? "border-[var(--q-med)] bg-[var(--surface-raised)] text-[var(--q-med)]"
                           : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-med)]"
@@ -309,7 +309,7 @@ export function DishRow({
                       type="button"
                       disabled={busy}
                       onClick={() => voteStatus("sold_out")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-medium transition disabled:opacity-50 ${
+                      className={`pressable flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border py-3 text-xs font-medium disabled:opacity-50 ${
                         userVote === "sold_out"
                           ? "border-[var(--q-red)] bg-[var(--surface-raised)] text-[var(--q-red)]"
                           : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--q-red)]"
