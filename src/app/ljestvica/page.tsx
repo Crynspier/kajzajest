@@ -22,37 +22,65 @@ interface LeaderboardEntry {
   level: { level: number; title: string };
 }
 
+const EMPTY_FACULTY_SUMMARY: Record<Faculty, number> = {
+  foi: 0,
+  sjever: 0,
+  gfv: 0,
+  ttf: 0,
+  other: 0,
+};
+
+interface CachedLeaderboard {
+  entries: LeaderboardEntry[];
+  facultySummary: Record<Faculty, number>;
+}
+
+// In-memory stale-while-revalidate cache keyed by `${period}:${faculty}`
+const leaderboardCache = new Map<string, CachedLeaderboard>();
+
 export default function LjestvicaPage() {
   const [period, setPeriod] = useState<"week" | "all">("week");
   const [faculty, setFaculty] = useState<"all" | Faculty>("all");
-  const [loading, setLoading] = useState(true);
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [facultySummary, setFacultySummary] = useState<Record<Faculty, number>>({
-    foi: 0,
-    sjever: 0,
-    gfv: 0,
-    ttf: 0,
-    other: 0,
-  });
+  const [loading, setLoading] = useState(() => !leaderboardCache.has("week:all"));
+  const [entries, setEntries] = useState<LeaderboardEntry[]>(
+    () => leaderboardCache.get("week:all")?.entries ?? []
+  );
+  const [facultySummary, setFacultySummary] = useState<Record<Faculty, number>>(
+    () => leaderboardCache.get("week:all")?.facultySummary ?? EMPTY_FACULTY_SUMMARY
+  );
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cacheKey = `${period}:${faculty}`;
+    const cached = leaderboardCache.get(cacheKey);
+    if (cached) {
+      setEntries(cached.entries);
+      setFacultySummary(cached.facultySummary);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     fetch(`/api/leaderboard?period=${period}&faculty=${faculty}`, {
       cache: "no-store",
     })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!active) return;
-        setEntries(data.entries ?? []);
-        setFacultySummary({
-          foi: 0,
-          sjever: 0,
-          gfv: 0,
-          ttf: 0,
-          other: 0,
+        if (!active || !data) return;
+        const nextEntries: LeaderboardEntry[] = data.entries ?? [];
+        const nextSummary: Record<Faculty, number> = {
+          ...EMPTY_FACULTY_SUMMARY,
           ...(data.facultySummary ?? {}),
+        };
+        leaderboardCache.set(cacheKey, {
+          entries: nextEntries,
+          facultySummary: nextSummary,
         });
+        setEntries(nextEntries);
+        setFacultySummary(nextSummary);
+      })
+      .catch(() => {
+        // Keep any cached leaderboard entries visible if offline or transient error
       })
       .finally(() => {
         if (active) setLoading(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Avatar } from "@/components/Avatar";
 import { CustomSelect, ToggleSwitch } from "@/components/FormControls";
@@ -64,45 +64,102 @@ const REASON_LABELS: Record<string, string> = {
   daily_streak: "Dnevni niz",
 };
 
+interface CachedProfileSnapshot {
+  user: AuthUserSummary | null;
+  profile: ProfilePayload | null;
+  recentPoints: PointEntry[];
+}
+
+// In-memory stale-while-revalidate cache so revisiting /profil renders
+// immediately without a loading skeleton flash while refreshing in background.
+let cachedProfileSnapshot: CachedProfileSnapshot | null = null;
+// Monotonic epoch prevents an in-flight GET from overwriting a newer sign-out or PATCH.
+let profileCacheEpoch = 0;
+
 export default function ProfilPage() {
   const { toast, authReady, getTurnstileToken, ensureAuthSession, refreshLive } =
     useApp();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => cachedProfileSnapshot === null);
   const [startingGuest, setStartingGuest] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [user, setUser] = useState<AuthUserSummary | null>(null);
-  const [profile, setProfile] = useState<ProfilePayload | null>(null);
-  const [recentPoints, setRecentPoints] = useState<PointEntry[]>([]);
+  const [user, setUser] = useState<AuthUserSummary | null>(
+    () => cachedProfileSnapshot?.user ?? null
+  );
+  const [profile, setProfile] = useState<ProfilePayload | null>(
+    () => cachedProfileSnapshot?.profile ?? null
+  );
+  const [recentPoints, setRecentPoints] = useState<PointEntry[]>(
+    () => cachedProfileSnapshot?.recentPoints ?? []
+  );
 
-  const [displayName, setDisplayName] = useState("");
-  const [handle, setHandle] = useState("");
-  const [faculty, setFaculty] = useState<Faculty | "">("");
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  const [hideFacultyWhenAnon, setHideFacultyWhenAnon] = useState(false);
+  const [displayName, setDisplayName] = useState(
+    () => cachedProfileSnapshot?.profile?.display_name ?? ""
+  );
+  const [handle, setHandle] = useState(
+    () => cachedProfileSnapshot?.profile?.handle ?? ""
+  );
+  const [faculty, setFaculty] = useState<Faculty | "">(
+    () => cachedProfileSnapshot?.profile?.faculty ?? ""
+  );
+  const [isAnonymous, setIsAnonymous] = useState(
+    () => cachedProfileSnapshot?.profile?.is_anonymous ?? false
+  );
+  const [hideFacultyWhenAnon, setHideFacultyWhenAnon] = useState(
+    () => cachedProfileSnapshot?.profile?.hide_faculty_when_anon ?? false
+  );
   const [avatarSource, setAvatarSource] = useState<"google" | "discord" | "monogram">(
-    "monogram"
+    () => cachedProfileSnapshot?.profile?.avatar_source ?? "monogram"
   );
 
   const [magicEmail, setMagicEmail] = useState("");
   const [sendingLink, setSendingLink] = useState(false);
+  const dirtyRef = useRef(false);
 
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
+  const loadProfile = useCallback(async (opts?: { silent?: boolean }) => {
+    const reqEpoch = profileCacheEpoch;
+    const showSkeleton = !opts?.silent && cachedProfileSnapshot === null;
+    if (showSkeleton) setLoading(true);
     try {
       const res = await fetch("/api/profile", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok || reqEpoch !== profileCacheEpoch) return;
       const data = await res.json();
-      setUser(data.user ?? null);
-      setRecentPoints(data.recentPoints ?? []);
-      if (data.profile) {
-        const p: ProfilePayload = data.profile;
-        setProfile(p);
-        setDisplayName(p.display_name ?? "");
-        setHandle(p.handle);
-        setFaculty(p.faculty ?? "");
-        setIsAnonymous(p.is_anonymous);
-        setHideFacultyWhenAnon(p.hide_faculty_when_anon);
-        setAvatarSource(p.avatar_source);
+      if (reqEpoch !== profileCacheEpoch) return;
+      const nextUser: AuthUserSummary | null = data.user ?? null;
+      const nextProfile: ProfilePayload | null = data.profile ?? null;
+      const nextPoints: PointEntry[] = data.recentPoints ?? [];
+
+      const prevUserId = cachedProfileSnapshot?.user?.id ?? null;
+      const hadProfile = Boolean(cachedProfileSnapshot?.profile);
+      const userChanged = prevUserId !== (nextUser?.id ?? null);
+
+      cachedProfileSnapshot = {
+        user: nextUser,
+        profile: nextProfile,
+        recentPoints: nextPoints,
+      };
+
+      setUser(nextUser);
+      setRecentPoints(nextPoints);
+      setProfile(nextProfile);
+
+      if (nextProfile) {
+        if (!dirtyRef.current || userChanged || !hadProfile) {
+          setDisplayName(nextProfile.display_name ?? "");
+          setHandle(nextProfile.handle);
+          setFaculty(nextProfile.faculty ?? "");
+          setIsAnonymous(nextProfile.is_anonymous);
+          setHideFacultyWhenAnon(nextProfile.hide_faculty_when_anon);
+          setAvatarSource(nextProfile.avatar_source);
+          dirtyRef.current = false;
+        }
+      } else {
+        setDisplayName("");
+        setHandle("");
+        setFaculty("");
+        setIsAnonymous(false);
+        setHideFacultyWhenAnon(false);
+        setAvatarSource("monogram");
+        dirtyRef.current = false;
       }
     } finally {
       setLoading(false);
@@ -155,7 +212,7 @@ export default function ProfilPage() {
       window.sessionStorage.removeItem("kajzajest_oauth_retried");
     }
 
-    loadProfile();
+    loadProfile({ silent: cachedProfileSnapshot !== null });
   }, [authReady, loadProfile, toast]);
 
   async function saveProfile(e: React.FormEvent) {
@@ -179,9 +236,16 @@ export default function ProfilPage() {
         toast(data.error ?? "Spremanje nije uspjelo.", "error");
         return;
       }
+      profileCacheEpoch += 1;
       setProfile(data.profile);
       setHandle(data.profile.handle);
       setDisplayName(data.profile.display_name ?? "");
+      dirtyRef.current = false;
+      cachedProfileSnapshot = {
+        user,
+        profile: data.profile,
+        recentPoints,
+      };
       toast("Postavke profila spremljene.", "success");
     } finally {
       setSaving(false);
@@ -283,11 +347,20 @@ export default function ProfilPage() {
   }
 
   async function handleSignOut() {
+    profileCacheEpoch += 1;
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
+    cachedProfileSnapshot = null;
+    dirtyRef.current = false;
     setUser(null);
     setProfile(null);
     setRecentPoints([]);
+    setDisplayName("");
+    setHandle("");
+    setFaculty("");
+    setIsAnonymous(false);
+    setHideFacultyWhenAnon(false);
+    setAvatarSource("monogram");
     toast("Odjavljen si.", "info");
     await refreshLive({ includeMe: true, force: false });
   }
@@ -301,7 +374,7 @@ export default function ProfilPage() {
         toast("Nije moguće pokrenuti gost sesiju. Pokušaj ponovno.", "error");
         return;
       }
-      await loadProfile();
+      await loadProfile({ silent: true });
       toast("Gost sesija aktivirana na ovom uređaju.", "success");
     } finally {
       setStartingGuest(false);
@@ -542,7 +615,10 @@ export default function ProfilPage() {
                 <div className="flex items-center justify-between gap-3 py-3">
                   <button
                     type="button"
-                    onClick={() => setIsAnonymous((prev) => !prev)}
+                    onClick={() => {
+                      dirtyRef.current = true;
+                      setIsAnonymous((prev) => !prev);
+                    }}
                     className="min-w-0 flex-1 text-left"
                   >
                     <p className="text-sm font-bold text-[var(--fg)]">
@@ -554,7 +630,10 @@ export default function ProfilPage() {
                   </button>
                   <ToggleSwitch
                     checked={isAnonymous}
-                    onChange={setIsAnonymous}
+                    onChange={(next) => {
+                      dirtyRef.current = true;
+                      setIsAnonymous(next);
+                    }}
                     ariaLabel="Anonimni način"
                   />
                 </div>
@@ -563,14 +642,20 @@ export default function ProfilPage() {
                   <div className="flex items-center justify-between gap-3 py-2.5">
                     <button
                       type="button"
-                      onClick={() => setHideFacultyWhenAnon((prev) => !prev)}
+                      onClick={() => {
+                        dirtyRef.current = true;
+                        setHideFacultyWhenAnon((prev) => !prev);
+                      }}
                       className="min-w-0 flex-1 text-left text-xs text-[var(--fg-muted)]"
                     >
                       Sakrij i fakultet dok sam anoniman
                     </button>
                     <ToggleSwitch
                       checked={hideFacultyWhenAnon}
-                      onChange={setHideFacultyWhenAnon}
+                      onChange={(next) => {
+                        dirtyRef.current = true;
+                        setHideFacultyWhenAnon(next);
+                      }}
                       ariaLabel="Sakrij i fakultet dok sam anoniman"
                       size="sm"
                     />
@@ -586,7 +671,10 @@ export default function ProfilPage() {
                   <input
                     type="text"
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => {
+                      dirtyRef.current = true;
+                      setDisplayName(e.target.value);
+                    }}
                     maxLength={32}
                     placeholder="Npr. Marko VŽ"
                     className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--brand)] focus:outline-none"
@@ -604,7 +692,10 @@ export default function ProfilPage() {
                     <input
                       type="text"
                       value={handle}
-                      onChange={(e) => setHandle(e.target.value)}
+                      onChange={(e) => {
+                        dirtyRef.current = true;
+                        setHandle(e.target.value);
+                      }}
                       maxLength={24}
                       placeholder="marko_vz"
                       className="w-full bg-transparent font-mono-num text-sm text-[var(--fg)] focus:outline-none"
@@ -623,7 +714,10 @@ export default function ProfilPage() {
                 <CustomSelect
                   labelId="profil-faculty-label"
                   value={faculty}
-                  onChange={(v) => setFaculty(v as Faculty | "")}
+                  onChange={(v) => {
+                    dirtyRef.current = true;
+                    setFaculty(v as Faculty | "");
+                  }}
                   placeholder="Nije odabrano"
                   options={[
                     { value: "", label: "Nije odabrano" },
@@ -659,7 +753,10 @@ export default function ProfilPage() {
                       key={opt.key}
                       type="button"
                       disabled={!opt.enabled}
-                      onClick={() => setAvatarSource(opt.key)}
+                      onClick={() => {
+                        dirtyRef.current = true;
+                        setAvatarSource(opt.key);
+                      }}
                       className={`rounded-xl border py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
                         avatarSource === opt.key
                           ? "accent-pill"

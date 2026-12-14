@@ -77,13 +77,15 @@ export async function GET() {
       });
     }
 
-    const profile = await ensureUserProfile(admin, user);
-    const { data: recentPoints } = await admin
-      .from("point_ledger")
-      .select("id, reason, points, created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(12);
+    const [profile, { data: recentPoints }] = await Promise.all([
+      ensureUserProfile(admin, user),
+      admin
+        .from("point_ledger")
+        .select("id, reason, points, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(12),
+    ]);
 
     // Strip hidden trust_score before returning to client
     const safeProfile = profile
