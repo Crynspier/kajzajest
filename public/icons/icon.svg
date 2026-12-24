@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <!-- Full-bleed maskable background for Android squircle & iOS rounded icons -->
-  <rect width="512" height="512" fill="#09090B"/>
+  <!-- Solid dark background for Android/iOS home screen & maskable icons -->
+  <rect width="512" height="512" fill="#0E0E0D"/>
   <rect width="512" height="512" fill="#2F7D52" fill-opacity="0.14"/>
 
   <!-- Artwork comfortably inside Android/iOS maskable safe zone (r <= 204 from center) -->
@@ -12,7 +12,7 @@
   <path d="M126 322H386" stroke="#6EE7A8" stroke-width="22" stroke-linecap="round"/>
   <path d="M164 362H348" stroke="#2F7D52" stroke-width="20" stroke-linecap="round"/>
 
-  <!-- Live indicator dot pulled cleanly inside the maskable safe zone -->
+  <!-- Live indicator dot inside the maskable safe zone -->
   <circle cx="362" cy="148" r="24" fill="#2F7D52"/>
   <circle cx="362" cy="148" r="10" fill="#6EE7A8"/>
 </svg>

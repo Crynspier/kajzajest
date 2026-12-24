@@ -81,7 +81,7 @@ export function HourlyCrowdChart({
               onClick={() =>
                 setSelectedHour((prev) => (prev === p.hour ? null : p.hour))
               }
-              aria-label={`${String(p.hour).padStart(2, "0")}:00 — ${describeStage(p.avgStage).label}`}
+              aria-label={`${String(p.hour).padStart(2, "0")}:00: ${describeStage(p.avgStage).label}`}
               className="group flex flex-col items-center gap-1.5 focus:outline-none"
             >
               <div className="flex h-12 w-full items-end justify-center">

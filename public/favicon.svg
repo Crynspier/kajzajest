@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="72" y1="48" x2="440" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#358E5E"/>
+      <stop offset="100%" stop-color="#1E5B3A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed circular emblem on transparent canvas for Google Search circular badge -->
+  <circle cx="256" cy="256" r="248" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="242" stroke="#8CEAC0" stroke-opacity="0.28" stroke-width="12"/>
+
+  <!-- Rising steam -->
+  <path d="M196 196C196 172 214 164 214 140" stroke="#F4F1EA" stroke-width="22" stroke-linecap="round" opacity="0.92"/>
+  <path d="M256 180C256 154 274 146 274 120" stroke="#F4F1EA" stroke-width="22" stroke-linecap="round"/>
+  <path d="M316 196C316 172 334 164 334 140" stroke="#F4F1EA" stroke-width="22" stroke-linecap="round" opacity="0.92"/>
+
+  <!-- Warm dish cloche dome -->
+  <path d="M138 320C138 254.8 190.8 202 256 202C321.2 202 374 254.8 374 320" fill="#0E2E1D" fill-opacity="0.24" stroke="#F4F1EA" stroke-width="24" stroke-linecap="round"/>
+
+  <!-- Cafeteria tray ("tacna") -->
+  <path d="M104 334H408" stroke="#F4F1EA" stroke-width="26" stroke-linecap="round"/>
+  <path d="M150 382H362" stroke="#9AF0C2" stroke-width="24" stroke-linecap="round"/>
+
+  <!-- Live status dot -->
+  <circle cx="382" cy="146" r="30" fill="#133824"/>
+  <circle cx="382" cy="146" r="15" fill="#72E3A4"/>
+</svg>

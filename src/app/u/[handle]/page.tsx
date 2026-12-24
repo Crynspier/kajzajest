@@ -40,7 +40,11 @@ export default function PublicProfilePage() {
           return;
         }
         const data = await r.json();
-        setProfile(data.profile ?? null);
+        const loaded: PublicProfile | null = data.profile ?? null;
+        setProfile(loaded);
+        if (loaded?.public_name) {
+          document.title = `${loaded.public_name} | Kajzajest`;
+        }
       })
       .catch(() => setNotFound(true));
   }, [params?.handle]);

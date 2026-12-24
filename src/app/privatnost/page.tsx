@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { IconArrowLeft } from "@/components/Icons";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Privatnost | Kajzajest",
-  description: "Politika privatnosti aplikacije Kajzajest.",
-};
+export const metadata = buildPageMetadata({
+  title: "Privatnost",
+  description:
+    "Politika privatnosti aplikacije Kajzajest: kako koristimo GPS provjeru lokacije, anonimni način rada i podatke o računu.",
+  path: "/privatnost",
+});
 
 export default function PrivatnostPage() {
   return (

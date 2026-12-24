@@ -235,8 +235,11 @@ export default function HomePage() {
 
   return (
     <main className="page-main">
-      {/* Clean Mobile Header (logo + Kajzajest only; desktop uses DesktopTopNav) */}
-      <header className="flex items-center justify-between gap-2 md:hidden">
+      {/* Clean Mobile Header (logo + Kajzajest + utility toolbar; desktop uses DesktopTopNav) */}
+      <div
+        data-nosnippet
+        className="flex items-center justify-between gap-2 md:hidden"
+      >
         <div className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-bold leading-none text-[var(--fg)]">
@@ -278,19 +281,19 @@ export default function HomePage() {
             <span>Podijeli</span>
           </button>
         </div>
-      </header>
+      </div>
 
-      {/* Desktop quick action bar */}
-      <header className="hidden items-baseline justify-between gap-4 md:flex">
+      {/* Semantic Page Heading (visible on mobile & desktop for clean crawlability) */}
+      <header className="flex items-baseline justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
-            Stanje uživo
+          <h1 className="font-display text-xl font-bold text-[var(--fg)] md:text-2xl">
+            Menza Varaždin uživo
           </h1>
-          <p className="mt-0.5 text-sm text-[var(--fg-muted)]">
-            Studentski restoran Varaždin · redovi, pult i aktualni jelovnik
+          <p className="mt-0.5 text-xs text-[var(--fg-muted)] md:text-sm">
+            Studentski restoran Varaždin · gužva u redovima, narudžbe i dnevni SCVZ jelovnik
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-2 md:flex" data-nosnippet>
           <button
             type="button"
             onClick={handleRefresh}
@@ -338,11 +341,20 @@ export default function HomePage() {
                 <p className="font-display text-sm font-bold text-[var(--fg-muted)]">
                   Stanje redova uživo
                 </p>
-                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                <span
+                  data-nosnippet
+                  className="font-mono-num text-[11px] text-[var(--fg-subtle)]"
+                >
                   Učitavanje…
                 </span>
               </header>
-              <div className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)] pt-4">
+              <p className="my-3 text-xs leading-relaxed text-[var(--fg-muted)]">
+                Kajzajest prikazuje procjenu gužve u Studentskom restoranu Varaždin za Red 1 i Red 2, aktivne termine narudžbi, ponudu na pultu te tjedni SCVZ jelovnik.
+              </p>
+              <div
+                data-nosnippet
+                className="grid grid-cols-2 divide-x divide-[var(--border)] border-t border-[var(--border)] pt-4"
+              >
                 <article className="pr-3">
                   <p className="font-mono-num text-[11px] text-[var(--fg-subtle)]">Red 1</p>
                   <p className="mt-1 text-sm text-[var(--fg-muted)]">Dohvaćam…</p>

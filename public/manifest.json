@@ -1,19 +1,37 @@
 {
   "name": "Kajzajest",
   "short_name": "Kajzajest",
-  "description": "Gužva uživo, status linija i stvarni dnevni meni Studentskog restorana Varaždin.",
+  "description": "Kaj za jest danas? Gužva uživo, status linija i stvarni dnevni meni Studentskog restorana Varaždin.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#0E0E0D",
+  "theme_color": "#0E0E0D",
   "lang": "hr",
   "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

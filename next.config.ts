@@ -62,6 +62,24 @@ const nextConfig: NextConfig = {
         },
       ],
     },
+    {
+      source: "/:asset(favicon\\.ico|favicon\\.svg|favicon-48\\.png|favicon-96\\.png|favicon-192\\.png|apple-touch-icon\\.png|og-image\\.png)",
+      headers: [
+        {
+          key: "Cache-Control",
+          value: "public, max-age=86400, stale-while-revalidate=604800",
+        },
+      ],
+    },
+    {
+      source: "/:crawler(robots\\.txt|sitemap\\.xml)",
+      headers: [
+        {
+          key: "Cache-Control",
+          value: "public, max-age=3600, stale-while-revalidate=86400",
+        },
+      ],
+    },
   ],
 };
 

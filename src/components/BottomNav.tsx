@@ -36,7 +36,7 @@ export function DesktopTopNav() {
   }
 
   return (
-    <header className="nav-top">
+    <header className="nav-top" data-nosnippet>
       <div className="nav-top-inner">
         <Link href="/" className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8 shrink-0" />
@@ -89,7 +89,7 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Mobilna navigacija" className="nav-bottom">
+    <nav aria-label="Mobilna navigacija" className="nav-bottom" data-nosnippet>
       <ul className="nav-bottom-grid">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active =

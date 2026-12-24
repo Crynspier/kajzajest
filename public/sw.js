@@ -1,5 +1,20 @@
-const CACHE_NAME = "kajzajest-shell-v1";
-const SHELL_ASSETS = ["/", "/manifest.json", "/icons/icon.svg"];
+const CACHE_NAME = "kajzajest-shell-v2";
+const SHELL_ASSETS = [
+  "/",
+  "/manifest.json",
+  "/favicon.svg",
+  "/icons/icon-192.png",
+];
+
+// Never intercept crawler, verification, manifest, or API files as HTML fallbacks.
+const NAVIGATE_FALLBACK_DENYLIST = [
+  /^\/api\//,
+  /^\/sitemap\.xml$/,
+  /^\/robots\.txt$/,
+  /^\/llms\.txt$/,
+  /^\/\.well-known\//,
+  /^\/google[^/]*\.html$/,
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,12 +35,15 @@ self.addEventListener("activate", (event) => {
 });
 
 // Network-first strategy: live queue & menu data should never be stale;
-// falls back to cached shell only when offline.
+// falls back to cached shell only when offline for normal app routes.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/") || url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
+  if (NAVIGATE_FALLBACK_DENYLIST.some((pattern) => pattern.test(url.pathname))) {
+    return;
+  }
 
   event.respondWith(
     fetch(request)
@@ -36,6 +54,11 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/")))
+      .catch(() =>
+        caches.match(request).then((cached) => {
+          if (cached) return cached;
+          return request.mode === "navigate" ? caches.match("/") : Response.error();
+        })
+      )
   );
 });
