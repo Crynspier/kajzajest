@@ -236,18 +236,18 @@ export default function HomePage() {
   return (
     <main className="page-main">
       {/* Clean Mobile Header (logo + Kajzajest + utility toolbar; desktop uses DesktopTopNav) */}
-      <div
+      <header
         data-nosnippet
         className="flex items-center justify-between gap-2 md:hidden"
       >
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-bold leading-none text-[var(--fg)]">
             Kajzajest
           </span>
-        </div>
+        </Link>
 
-        <div className="flex items-center gap-1.5">
+        <menu className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={toggleDayNight}
@@ -280,20 +280,20 @@ export default function HomePage() {
             <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
             <span>Podijeli</span>
           </button>
-        </div>
-      </div>
+        </menu>
+      </header>
 
       {/* Semantic Page Heading (visible on mobile & desktop for clean crawlability) */}
       <header className="flex items-baseline justify-between gap-4">
-        <div>
+        <hgroup>
           <h1 className="font-display text-xl font-bold text-[var(--fg)] md:text-2xl">
             Menza Varaždin uživo
           </h1>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)] md:text-sm">
             Studentski restoran Varaždin · gužva u redovima, narudžbe i dnevni SCVZ jelovnik
           </p>
-        </div>
-        <div className="hidden items-center gap-2 md:flex" data-nosnippet>
+        </hgroup>
+        <menu className="hidden items-center gap-2 md:flex" data-nosnippet>
           <button
             type="button"
             onClick={handleRefresh}
@@ -312,7 +312,7 @@ export default function HomePage() {
             <IconShare className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
             <span>Podijeli</span>
           </button>
-        </div>
+        </menu>
       </header>
 
       <InstallBanner />

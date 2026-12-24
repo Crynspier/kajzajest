@@ -132,11 +132,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="hr" className="dark" data-theme="dark">
-      <body className="antialiased">
+      <head>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
         />
+      </head>
+      <body className="antialiased">
         <AppProvider>
           <DesktopTopNav />
           <div className="app-shell">
