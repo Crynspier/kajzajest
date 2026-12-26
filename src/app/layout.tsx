@@ -69,6 +69,7 @@ const STRUCTURED_DATA = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
   title: {
     default: SITE_TITLE,
     template: "%s | Kajzajest",

@@ -287,7 +287,7 @@ export default function HomePage() {
       <header className="flex items-baseline justify-between gap-4">
         <hgroup>
           <h1 className="font-display text-xl font-bold text-[var(--fg)] md:text-2xl">
-            Menza Varaždin uživo
+            Kajzajest · Menza Varaždin uživo
           </h1>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)] md:text-sm">
             Studentski restoran Varaždin · gužva u redovima, narudžbe i dnevni SCVZ jelovnik
@@ -592,7 +592,7 @@ export default function HomePage() {
                   Red 1 · po satima
                 </span>
               </header>
-              <p className="mt-3 text-xs text-[var(--fg-subtle)]">
+              <p data-nosnippet className="mt-3 text-xs text-[var(--fg-subtle)]">
                 Učitavanje prosjeka gužve…
               </p>
             </article>
@@ -653,7 +653,7 @@ export default function HomePage() {
             </header>
 
             {live.loading && pultEntries.length === 0 ? (
-              <p className="text-sm text-[var(--fg-subtle)]">
+              <p data-nosnippet className="text-sm text-[var(--fg-subtle)]">
                 Učitavanje ponude na pultu…
               </p>
             ) : pultEntries.length > 0 ? (
@@ -719,7 +719,10 @@ export default function HomePage() {
             </header>
 
             {live.loading && activeMealEntries.length === 0 ? (
-              <p className="border-t border-[var(--border)] pt-3 text-sm text-[var(--fg-subtle)]">
+              <p
+                data-nosnippet
+                className="border-t border-[var(--border)] pt-3 text-sm text-[var(--fg-subtle)]"
+              >
                 Učitavanje današnjeg jelovnika…
               </p>
             ) : activeMealEntries.length > 0 ? (
