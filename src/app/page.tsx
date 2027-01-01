@@ -80,6 +80,7 @@ export default function HomePage() {
   const isLight = SURFACE_TONES[themePrefs.surfaceTone]?.mode === "light";
   const schedule = live.schedule;
   const isOpen = Boolean(schedule?.isOpen);
+  const isClosedAllDay = Boolean(schedule?.isClosedAllDay);
   const line1 = live.lines.line_1;
   const line2 = live.lines.line_2;
 
@@ -111,6 +112,8 @@ export default function HomePage() {
 
   const mealWindows =
     schedule?.allWindows.filter((w) => !w.is_orders) ?? [];
+  const orderWindowCount =
+    schedule?.allWindows.filter((w) => w.is_orders).length ?? 0;
 
   function toggleDayNight() {
     updateThemePrefs({
@@ -469,6 +472,17 @@ export default function HomePage() {
                     Narudžbe za danas su završene.
                   </p>
                 )}
+
+                {schedule.isHolidayOverride && schedule.note && (
+                  <div className="mt-2.5 rounded-xl border border-[var(--q-med)]/35 bg-[var(--bg)]/60 px-3 py-2 text-xs">
+                    <p className="font-mono-num text-[10px] uppercase tracking-wide text-[var(--q-med)]">
+                      SCVZ obavijest · {schedule.openTime}–{schedule.closeTime}
+                    </p>
+                    <p className="mt-0.5 leading-relaxed text-[var(--fg-muted)]">
+                      {schedule.note}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Split 2-column Queue Board */}
@@ -482,9 +496,13 @@ export default function HomePage() {
             <section className="surface-card overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[var(--fg-subtle)]" />
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isClosedAllDay ? "bg-[var(--q-red)]" : "bg-[var(--fg-subtle)]"
+                    }`}
+                  />
                   <span className="font-display text-sm font-bold text-[var(--fg-muted)]">
-                    Menza je zatvorena
+                    {isClosedAllDay ? "Menza danas ne radi" : "Menza je zatvorena"}
                   </span>
                 </div>
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
@@ -493,47 +511,95 @@ export default function HomePage() {
               </div>
 
               <div className="border-t border-[var(--border)] px-4 py-4">
-                <div className="flex items-baseline justify-between gap-4">
-                  <div className="font-display text-4xl font-bold leading-none tabular text-[var(--fg)]">
-                    {schedule?.minutesUntilNext !== null &&
-                    schedule?.minutesUntilNext !== undefined
-                      ? formatCountdownClock(schedule.minutesUntilNext)
-                      : schedule?.openTime ?? "08:00"}
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-[var(--fg)]">
-                      {schedule?.nextWindow
-                        ? `Otvara se u ${schedule.nextWindow.start}`
-                        : `Radno vrijeme ${schedule?.openTime ?? "08:00"}–${schedule?.closeTime ?? "22:00"}`}
-                    </p>
-                    <p className="mt-0.5 font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                      {schedule?.nextWindow
-                        ? `Sljedeći termin · ${schedule.nextWindow.label}`
-                        : "Vidimo se sutra"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Clean 2x2 daily schedule */}
-                <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs">
-                  {mealWindows.map((w) => (
-                    <div
-                      key={w.key}
-                      className="flex items-baseline justify-between gap-2"
-                    >
-                      <span className="text-[var(--fg-muted)]">{w.label}</span>
-                      <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                        {w.start}–{w.end}
-                      </span>
+                {isClosedAllDay ? (
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <div className="font-display text-3xl font-bold leading-none text-[var(--fg)]">
+                        Zatvoreno
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-[var(--fg)]">
+                          Neradni dan
+                        </p>
+                        <p className="mt-0.5 font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                          Blagdansko radno vrijeme
+                        </p>
+                      </div>
                     </div>
-                  ))}
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[var(--fg-muted)]">Narudžbe</span>
-                    <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
-                      3 termina
-                    </span>
+
+                    {schedule?.note && (
+                      <div className="rounded-xl border border-[var(--q-med)]/35 bg-[var(--bg)]/60 px-3.5 py-2.5 text-xs">
+                        <p className="font-mono-num text-[10px] uppercase tracking-wide text-[var(--q-med)]">
+                          SCVZ obavijest
+                        </p>
+                        <p className="mt-1 leading-relaxed text-[var(--fg-muted)]">
+                          {schedule.note}
+                        </p>
+                      </div>
+                    )}
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <div className="font-display text-4xl font-bold leading-none tabular text-[var(--fg)]">
+                        {schedule?.minutesUntilNext !== null &&
+                        schedule?.minutesUntilNext !== undefined
+                          ? formatCountdownClock(schedule.minutesUntilNext)
+                          : schedule?.openTime ?? "08:00"}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-[var(--fg)]">
+                          {schedule?.nextWindow
+                            ? `Otvara se u ${schedule.nextWindow.start}`
+                            : `Radno vrijeme ${schedule?.openTime ?? "08:00"}–${schedule?.closeTime ?? "22:00"}`}
+                        </p>
+                        <p className="mt-0.5 font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                          {schedule?.nextWindow
+                            ? `Sljedeći termin · ${schedule.nextWindow.label}`
+                            : "Vidimo se sutra"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Clean daily schedule */}
+                    {mealWindows.length > 0 && (
+                      <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-2 border-t border-[var(--border)] pt-3 text-xs">
+                        {mealWindows.map((w) => (
+                          <div
+                            key={w.key}
+                            className="flex items-baseline justify-between gap-2"
+                          >
+                            <span className="text-[var(--fg-muted)]">{w.label}</span>
+                            <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                              {w.start}–{w.end}
+                            </span>
+                          </div>
+                        ))}
+                        {orderWindowCount > 0 && (
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[var(--fg-muted)]">Narudžbe</span>
+                            <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                              {orderWindowCount === 1
+                                ? "1 termin"
+                                : `${orderWindowCount} termina`}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {schedule?.isHolidayOverride && schedule.note && (
+                      <div className="mt-3 rounded-xl border border-[var(--q-med)]/35 bg-[var(--bg)]/60 px-3.5 py-2.5 text-xs">
+                        <p className="font-mono-num text-[10px] uppercase tracking-wide text-[var(--q-med)]">
+                          SCVZ obavijest
+                        </p>
+                        <p className="mt-1 leading-relaxed text-[var(--fg-muted)]">
+                          {schedule.note}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             </section>
           )}
@@ -582,7 +648,7 @@ export default function HomePage() {
           )}
 
           {/* Typical hourly crowd profile for today */}
-          {live.loading && live.hourlyCrowd.length === 0 ? (
+          {isClosedAllDay ? null : live.loading && live.hourlyCrowd.length === 0 ? (
             <article className="hairline-section min-h-[92px]">
               <header className="flex items-baseline justify-between gap-2">
                 <h2 className="font-display text-sm font-bold text-[var(--fg)]">
@@ -645,6 +711,10 @@ export default function HomePage() {
                 >
                   + Dodaj stavku
                 </Link>
+              ) : isClosedAllDay ? (
+                <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
+                  zatvoreno
+                </span>
               ) : (
                 <span className="font-mono-num text-[11px] text-[var(--fg-subtle)]">
                   od {schedule?.openTime ?? "08:00"}
@@ -695,9 +765,11 @@ export default function HomePage() {
               </div>
             ) : (
               <p className="text-sm text-[var(--fg-muted)]">
-                {isOpen
-                  ? "Još nitko danas nije prijavio kolače, voće ili peciva."
-                  : `Prijave kolača, voća i peciva otvaraju se u ${schedule?.openTime ?? "08:00"}.`}
+                {isClosedAllDay
+                  ? "Menza danas ne radi."
+                  : isOpen
+                    ? "Još nitko danas nije prijavio kolače, voće ili peciva."
+                    : `Prijave kolača, voća i peciva otvaraju se u ${schedule?.openTime ?? "08:00"}.`}
               </p>
             )}
           </section>
@@ -734,12 +806,16 @@ export default function HomePage() {
               />
             ) : (
               <p className="pt-1 text-sm leading-relaxed text-[var(--fg-muted)]">
-                Službeni meni za ovaj termin još nije objavljen na SCVZ stranici.{" "}
+                {isClosedAllDay
+                  ? "Menza danas ne radi prema SCVZ obavijesti."
+                  : schedule?.isHolidayOverride
+                    ? `SCVZ nije objavio dnevni jelovnik za blagdansko radno vrijeme (${schedule.openTime}–${schedule.closeTime}). Studenti u menzi mogu dodati jela koja su danas na liniji.`
+                    : "Službeni meni za ovaj termin još nije objavljen na SCVZ stranici."}{" "}
                 <Link
                   href="/meni"
                   className="text-[var(--brand-fg)] underline underline-offset-2"
                 >
-                  Otvori jelovnik i pult
+                  {isClosedAllDay ? "Pogledaj tjedni raspored" : "Otvori jelovnik i pult"}
                 </Link>
               </p>
             )}

@@ -68,9 +68,17 @@ export interface MenuChangeItem {
   detected_at: string;
 }
 
+export interface WeekDayOverride {
+  isClosed: boolean;
+  openTime: string;
+  closeTime: string;
+  note: string | null;
+}
+
 export interface WeekDayInfo extends WeekDaySlot {
   hasOfficialMenu: boolean;
   changeCount: number;
+  override?: WeekDayOverride | null;
 }
 
 export interface LineStatePayload extends ComputedCrowdState {

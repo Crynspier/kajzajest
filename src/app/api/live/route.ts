@@ -109,6 +109,7 @@ export async function GET() {
             ...w,
             hasOfficialMenu: false,
             changeCount: 0,
+            override: null,
           })),
           lines: { line_1: null, line_2: null },
           hourlyCrowd: [],
@@ -124,10 +125,15 @@ export async function GET() {
       );
     }
 
-    const schedule = resolveScheduleStatus(
-      (scheduleRes.data as ScheduleRuleRow[] | null) ?? DEFAULT_SCHEDULE_RULES,
-      now
-    );
+    const scheduleRows =
+      (scheduleRes.data as ScheduleRuleRow[] | null) ?? DEFAULT_SCHEDULE_RULES;
+    const schedule = resolveScheduleStatus(scheduleRows, now);
+    const overrideByDate = new Map<string, ScheduleRuleRow>();
+    for (const row of scheduleRows) {
+      if (row.day_type === "holiday_override" && row.override_date) {
+        overrideByDate.set(row.override_date, row);
+      }
+    }
 
     const reports = reportsRes.data ?? [];
     const histRows = histRes.data ?? [];
@@ -195,11 +201,22 @@ export async function GET() {
       );
     }
 
-    const weekDays = weekSlots.map((slot) => ({
-      ...slot,
-      hasOfficialMenu: officialDates.has(slot.date),
-      changeCount: changeCountByDate.get(slot.date) ?? 0,
-    }));
+    const weekDays = weekSlots.map((slot) => {
+      const ov = overrideByDate.get(slot.date);
+      return {
+        ...slot,
+        hasOfficialMenu: officialDates.has(slot.date),
+        changeCount: changeCountByDate.get(slot.date) ?? 0,
+        override: ov
+          ? {
+              isClosed: Boolean(ov.is_closed),
+              openTime: ov.open_time,
+              closeTime: ov.close_time,
+              note: ov.note ?? null,
+            }
+          : null,
+      };
+    });
 
     const allCatalog = catalogRes.data ?? [];
     const pultCatalog = allCatalog.filter((c) =>

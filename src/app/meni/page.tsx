@@ -454,6 +454,14 @@ export default function MeniPage() {
   const displayedDate = formatCroatianDate(
     live.selectedDate ?? live.schedule?.zagrebDate
   );
+  const selectedDayInfo =
+    live.weekDays.find(
+      (d) => d.date === (live.selectedDate ?? live.schedule?.zagrebDate)
+    ) ?? null;
+  const selectedOverride = selectedDayInfo?.override ?? null;
+  const holidayNotice =
+    selectedOverride?.note ??
+    (live.schedule?.isHolidayOverride ? live.schedule.note : null);
 
   return (
     <main className="flex flex-1 flex-col gap-5 px-4 pt-4 md:px-6 md:pt-7">
@@ -501,23 +509,53 @@ export default function MeniPage() {
                 <span className="text-[10px]">{d.shortLabel}</span>
                 <span className="font-mono-num text-[13px]">{d.dayNum}</span>
                 <span className="mt-0.5 flex h-1.5 items-center gap-0.5">
-                  {d.hasOfficialMenu && (
+                  {d.override?.isClosed ? (
                     <span
                       className="h-1 w-1 rounded-full"
-                      style={{ backgroundColor: "var(--brand)" }}
+                      style={{ backgroundColor: "var(--q-red)" }}
                     />
-                  )}
-                  {d.changeCount > 0 && (
-                    <span
-                      className="h-1 w-1 rounded-full"
-                      style={{ backgroundColor: "var(--q-med)" }}
-                    />
+                  ) : (
+                    <>
+                      {d.hasOfficialMenu && (
+                        <span
+                          className="h-1 w-1 rounded-full"
+                          style={{ backgroundColor: "var(--brand)" }}
+                        />
+                      )}
+                      {d.changeCount > 0 && (
+                        <span
+                          className="h-1 w-1 rounded-full"
+                          style={{ backgroundColor: "var(--q-med)" }}
+                        />
+                      )}
+                    </>
                   )}
                 </span>
               </button>
             );
           })}
         </div>
+      )}
+
+      {/* SCVZ Holiday / Special working-hours notice */}
+      {holidayNotice && (
+        <section className="rounded-xl border border-[var(--q-med)]/35 bg-[var(--surface)] px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-display font-bold text-[var(--q-med)]">
+              SCVZ obavijest o radnom vremenu
+            </p>
+            {selectedOverride && (
+              <span className="font-mono-num text-[11px] text-[var(--fg-muted)]">
+                {selectedOverride.isClosed
+                  ? "Zatvoreno ovaj dan"
+                  : `${selectedOverride.openTime}–${selectedOverride.closeTime}`}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 leading-relaxed text-[var(--fg-muted)]">
+            {holidayNotice}
+          </p>
+        </section>
       )}
 
       {/* Underlined Editorial Meal Tabs */}
@@ -673,9 +711,13 @@ export default function MeniPage() {
               />
             ) : (
               <p className="border-t border-[var(--border)] pt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
-                {activeTab === "orders"
-                  ? "Još nitko nije prijavio status pojedinog jela po narudžbi za danas."
-                  : "Službeni SCVZ meni za ovaj termin još nije objavljen. Kad krene termin, studenti u menzi mogu dodati što se stvarno poslužuje."}
+                {selectedOverride?.isClosed
+                  ? "Menza ne radi na ovaj dan prema SCVZ obavijesti."
+                  : activeTab === "orders"
+                    ? "Još nitko nije prijavio status pojedinog jela po narudžbi za danas."
+                    : selectedOverride
+                      ? `SCVZ nije objavio dnevni jelovnik za ovaj dan (radno vrijeme ${selectedOverride.openTime}–${selectedOverride.closeTime}). Kad krene termin, studenti u menzi mogu dodati jela koja su na liniji.`
+                      : "Službeni SCVZ meni za ovaj termin još nije objavljen. Kad krene termin, studenti u menzi mogu dodati što se stvarno poslužuje."}
               </p>
             )}
 

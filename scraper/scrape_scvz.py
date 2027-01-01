@@ -314,6 +314,371 @@ def parse_scvz_html(html: str) -> dict[str, list[dict[str, str]]]:
     return results
 
 
+NOTICE_KEYWORDS = (
+    "restoran",
+    "menza",
+    "ne radi",
+    "radi od",
+    "radno vrijeme",
+    "zatvoren",
+    "neradn",
+    "blagdan",
+    "prazni",
+)
+
+TIME_RANGE_RE = re.compile(
+    r"(?:od\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|sati)?\s*(?:do|[-–—])\s*(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|sati)?",
+    re.I,
+)
+CLOSED_CLAUSE_RE = re.compile(
+    r"\b(?:ne\s+radi|zatvoren[ao]?|neradn[aioe]?)\b",
+    re.I,
+)
+OPEN_HOURS_RE = re.compile(
+    r"(?:radi|otvoren[ao]?|radno\s+vrijeme)[^0-9]{0,24}(?:od\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:h|sati)?\s*(?:do|[-–—])\s*(\d{1,2})(?:[:.](\d{2}))?",
+    re.I,
+)
+
+
+def _resolve_nearest_date(
+    day: int, month: int, year_opt: int | None, ref_date: dt.date
+) -> dt.date | None:
+    if year_opt is not None:
+        try:
+            return dt.date(year_opt, month, day)
+        except ValueError:
+            return None
+
+    best: dt.date | None = None
+    best_dist = 99999
+    for yr in (ref_date.year - 1, ref_date.year, ref_date.year + 1):
+        try:
+            cand = dt.date(yr, month, day)
+        except ValueError:
+            continue
+        dist = abs((cand - ref_date).days)
+        if dist < best_dist:
+            best_dist = dist
+            best = cand
+    return best
+
+
+def _extract_dates_from_clause(clause: str, ref_date: dt.date) -> list[dt.date]:
+    """Extract all dates and date ranges from a Croatian notice clause."""
+    # Remove time-of-day spans first so "10.00 do 18.00" is never mistaken for a date
+    text = OPEN_HOURS_RE.sub(" ", clause)
+    text = re.sub(
+        r"\bod\s+\d{1,2}(?:[:.]\d{2})?\s*(?:do|[-–—])\s*\d{1,2}(?:[:.]\d{2})?\s*(?:h|sati)\b",
+        " ",
+        text,
+        flags=re.I,
+    )
+
+    found: list[dt.date] = []
+    consumed_spans: list[tuple[int, int]] = []
+
+    def is_consumed(start: int, end: int) -> bool:
+        return any(s <= start and end <= e for s, e in consumed_spans)
+
+    # 1. Cross-month range: "Od 28.12. do 2.1." or "28.12.2026. – 02.01.2027."
+    cross_re = re.compile(
+        r"(?<![\d.])(?:od\s+)?(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?\s*(?:[-–—]|do)\s*(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?",
+        re.I,
+    )
+    for m in cross_re.finditer(text):
+        d1, m1, y1, d2, m2, y2 = (
+            int(m.group(1)),
+            int(m.group(2)),
+            int(m.group(3)) if m.group(3) else None,
+            int(m.group(4)),
+            int(m.group(5)),
+            int(m.group(6)) if m.group(6) else None,
+        )
+        start_dt = _resolve_nearest_date(d1, m1, y1, ref_date)
+        end_dt = _resolve_nearest_date(d2, m2, y2, start_dt or ref_date)
+        if start_dt and end_dt and 0 <= (end_dt - start_dt).days <= 31:
+            consumed_spans.append(m.span())
+            cur = start_dt
+            while cur <= end_dt:
+                found.append(cur)
+                cur += dt.timedelta(days=1)
+
+    # 2. Same-month range: "Od 28. – 30.12." or "Od 2. do 6.1."
+    same_month_re = re.compile(
+        r"(?<![\d.])(?:od\s+)?(\d{1,2})\.\s*(?:[-–—]|do)\s*(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?",
+        re.I,
+    )
+    for m in same_month_re.finditer(text):
+        if is_consumed(*m.span()):
+            continue
+        d1, d2, mon, yr = (
+            int(m.group(1)),
+            int(m.group(2)),
+            int(m.group(3)),
+            int(m.group(4)) if m.group(4) else None,
+        )
+        start_dt = _resolve_nearest_date(d1, mon, yr, ref_date)
+        end_dt = _resolve_nearest_date(d2, mon, start_dt.year if start_dt else yr, ref_date)
+        if start_dt and end_dt and 0 <= (end_dt - start_dt).days <= 31:
+            consumed_spans.append(m.span())
+            cur = start_dt
+            while cur <= end_dt:
+                found.append(cur)
+                cur += dt.timedelta(days=1)
+
+    # 3. Shorthand day list sharing final month: "24., 25. i 26.12."
+    list_re = re.compile(
+        r"(?<![\d.])((?:\d{1,2}\.\s*(?:,|i)\s*)+)(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?",
+        re.I,
+    )
+    for m in list_re.finditer(text):
+        if is_consumed(*m.span()):
+            continue
+        prefix_days = [int(x) for x in re.findall(r"(\d{1,2})\.", m.group(1))]
+        last_day, mon = int(m.group(2)), int(m.group(3))
+        yr = int(m.group(4)) if m.group(4) else None
+        last_dt = _resolve_nearest_date(last_day, mon, yr, ref_date)
+        if last_dt:
+            consumed_spans.append(m.span())
+            for d in [*prefix_days, last_day]:
+                dt_item = _resolve_nearest_date(d, mon, last_dt.year, ref_date)
+                if dt_item:
+                    found.append(dt_item)
+
+    # 4. Individual dates: "31.12.", "1.1.", "01.05.2027."
+    single_re = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?")
+    for m in single_re.finditer(text):
+        if is_consumed(*m.span()):
+            continue
+        d1, m1 = int(m.group(1)), int(m.group(2))
+        y1 = int(m.group(3)) if m.group(3) else None
+        dt_item = _resolve_nearest_date(d1, m1, y1, ref_date)
+        if dt_item:
+            consumed_spans.append(m.span())
+            found.append(dt_item)
+
+    # Deduplicate preserving chronological order
+    return sorted(set(found))
+
+
+def build_override_windows(open_time: str, close_time: str) -> list[dict[str, Any]]:
+    """Build meal and order windows cleanly trimmed to holiday open/close hours."""
+    oh, om = [int(x) for x in open_time.split(":")]
+    ch, cm = [int(x) for x in close_time.split(":")]
+    open_min = oh * 60 + om
+    close_min = ch * 60 + cm
+
+    def fmt(mins: int) -> str:
+        return f"{mins // 60:02d}:{mins % 60:02d}"
+
+    windows: list[dict[str, Any]] = []
+    if open_min < 11 * 60:
+        end_m = min(11 * 60, close_min)
+        if end_m > open_min:
+            windows.append(
+                {
+                    "key": "breakfast",
+                    "label": "Doručak",
+                    "start": fmt(open_min),
+                    "end": fmt(end_m),
+                    "is_orders": False,
+                    "meal_period": "breakfast",
+                }
+            )
+    if open_min < 18 * 60 and close_min > 11 * 60:
+        start_m = max(open_min, 11 * 60)
+        end_m = min(18 * 60, close_min)
+        if end_m > start_m:
+            windows.append(
+                {
+                    "key": "lunch",
+                    "label": "Ručak",
+                    "start": fmt(start_m),
+                    "end": fmt(end_m),
+                    "is_orders": False,
+                    "meal_period": "lunch",
+                }
+            )
+    if close_min > 18 * 60:
+        start_m = max(open_min, 18 * 60)
+        if close_min > start_m:
+            windows.append(
+                {
+                    "key": "dinner",
+                    "label": "Večera",
+                    "start": fmt(start_m),
+                    "end": fmt(close_min),
+                    "is_orders": False,
+                    "meal_period": "dinner",
+                }
+            )
+
+    # Include order sub-windows that fit inside the shortened holiday hours
+    if open_min <= 9 * 60 and close_min >= 10 * 60 + 45:
+        windows.append(
+            {
+                "key": "orders_morning",
+                "label": "Narudžbe (doručak)",
+                "start": fmt(open_min),
+                "end": "10:45",
+                "is_orders": True,
+                "meal_period": "orders",
+            }
+        )
+    if open_min <= 15 * 60 and close_min >= 17 * 60 + 30:
+        windows.append(
+            {
+                "key": "orders_afternoon",
+                "label": "Narudžbe (ručak)",
+                "start": "15:00",
+                "end": "17:30",
+                "is_orders": True,
+                "meal_period": "orders",
+            }
+        )
+    if open_min <= 20 * 60 and close_min >= 21 * 60:
+        windows.append(
+            {
+                "key": "orders_evening",
+                "label": "Narudžbe (večera)",
+                "start": "20:00",
+                "end": "21:00",
+                "is_orders": True,
+                "meal_period": "orders",
+            }
+        )
+
+    return windows
+
+
+def extract_scvz_notice_lines(html: str) -> list[str]:
+    """Extract official operational/holiday notice paragraphs from the SCVZ menu page."""
+    soup = BeautifulSoup(html, "html.parser")
+    container = soup.select_one(".page-post-content") or soup.body or soup
+    if not container:
+        return []
+
+    lines: list[str] = []
+    seen: set[str] = set()
+    for el in container.find_all(["p", "h4", "h5", "h6"]):
+        if el.find_parent(
+            class_=lambda c: c
+            and any(
+                skip in c
+                for skip in (
+                    "jelovnik-content",
+                    "choose-date",
+                    "breadcrumbs",
+                    "mwai-chatbot-container",
+                )
+            )
+        ):
+            continue
+        txt = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
+        if len(txt) < 12 or len(txt) > 400:
+            continue
+        low = txt.lower()
+        if not any(k in low for k in NOTICE_KEYWORDS):
+            continue
+        if any(skip in low for skip in ("svaki meni sadrži kruh", "dobar tek", "alergen")):
+            continue
+        if txt not in seen:
+            seen.add(txt)
+            lines.append(txt)
+    return lines
+
+
+def parse_scvz_schedule_overrides(
+    html: str, reference_date: dt.date | None = None
+) -> list[dict[str, Any]]:
+    """
+    Parse holiday / special working-hours notices from the SCVZ menu page into
+    `schedule_rules` rows (`day_type = 'holiday_override'`).
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    if reference_date is None:
+        header_date_el = soup.select_one("h1.date-title .date")
+        parsed_ref = (
+            parse_croatian_date(header_date_el.get_text(" ", strip=True))
+            if header_date_el
+            else None
+        )
+        reference_date = (
+            dt.date.fromisoformat(parsed_ref)
+            if parsed_ref
+            else dt.datetime.now(ZAGREB_TZ).date()
+        )
+
+    notice_lines = extract_scvz_notice_lines(html)
+    if not notice_lines:
+        return []
+
+    full_notice = " ".join(notice_lines)[:360]
+    overrides_by_date: dict[str, dict[str, Any]] = {}
+
+    for line in notice_lines:
+        # Split multi-clause sentences (e.g. "...radi od 10 do 18 sati, a 31.12. i 1.1. ne radi.")
+        sentences = re.split(r"(?<!\d)\.\s+(?=[A-ZČĆŽŠĐ])|\s*;\s*", line)
+        clauses: list[str] = []
+        for s in sentences:
+            parts = re.split(r",?\s+\b(?:a|dok)\s+(?=(?:od\s+)?\d{1,2}\.)", s, flags=re.I)
+            clauses.extend(p.strip() for p in parts if p.strip())
+
+        for clause in clauses:
+            dates = _extract_dates_from_clause(clause, reference_date)
+            if not dates:
+                continue
+
+            is_closed = bool(CLOSED_CLAUSE_RE.search(clause))
+            hours_match = OPEN_HOURS_RE.search(clause)
+
+            if is_closed and not hours_match:
+                for d in dates:
+                    iso = d.isoformat()
+                    overrides_by_date[iso] = {
+                        "day_type": "holiday_override",
+                        "override_date": iso,
+                        "open_time": "00:00",
+                        "close_time": "00:00",
+                        "windows": [],
+                        "note": full_notice,
+                        "is_closed": True,
+                    }
+            elif hours_match:
+                oh = int(hours_match.group(1))
+                om = int(hours_match.group(2) or 0)
+                ch = int(hours_match.group(3))
+                cm = int(hours_match.group(4) or 0)
+                if 6 <= oh <= 15 and 11 <= ch <= 23 and (oh * 60 + om) < (ch * 60 + cm):
+                    open_time = f"{oh:02d}:{om:02d}"
+                    close_time = f"{ch:02d}:{cm:02d}"
+                    windows = build_override_windows(open_time, close_time)
+                    for d in dates:
+                        iso = d.isoformat()
+                        overrides_by_date[iso] = {
+                            "day_type": "holiday_override",
+                            "override_date": iso,
+                            "open_time": open_time,
+                            "close_time": close_time,
+                            "windows": windows,
+                            "note": full_notice,
+                            "is_closed": False,
+                        }
+
+    return [overrides_by_date[k] for k in sorted(overrides_by_date.keys())]
+
+
+def sync_schedule_overrides_to_supabase(
+    sb: SupabaseRest, overrides: list[dict[str, Any]]
+) -> int:
+    if not overrides:
+        return 0
+    now_iso = dt.datetime.now(ZAGREB_TZ).isoformat()
+    payload = [{**row, "updated_at": now_iso} for row in overrides]
+    sb.upsert("schedule_rules", payload, on_conflict="override_date")
+    return len(payload)
+
+
 class SupabaseRest:
     def __init__(self, url: str, service_key: str) -> None:
         self.base = url.rstrip("/") + "/rest/v1"
@@ -610,10 +975,18 @@ def main() -> int:
     resp.raise_for_status()
 
     parsed = parse_scvz_html(resp.text)
+    overrides = parse_scvz_schedule_overrides(resp.text)
     total_found = sum(len(v) for v in parsed.values())
-    print(f"Parsed {total_found} dishes across {len(parsed)} date(s).")
+    print(
+        f"Parsed {total_found} dishes across {len(parsed)} date(s) and {len(overrides)} schedule override(s)."
+    )
 
     if args.dry_run:
+        if overrides:
+            print("\n=== SCVZ Schedule Overrides ===")
+            for ov in overrides:
+                status = "ZATVORENO" if ov["is_closed"] else f"{ov['open_time']}–{ov['close_time']}"
+                print(f"  {ov['override_date']}: {status} | {ov['note']}")
         for d, items in parsed.items():
             print(f"\n=== {d} ({len(items)} jela) ===")
             for item in items:
@@ -630,6 +1003,10 @@ def main() -> int:
 
     # Always ping schedule_rules so Supabase Free Tier stays awake even on days SCVZ has no menu published
     sb.select("schedule_rules", {"select": "day_type", "limit": "1"})
+
+    if overrides:
+        synced_ov = sync_schedule_overrides_to_supabase(sb, overrides)
+        print(f"Synced {synced_ov} SCVZ holiday/schedule override(s).")
 
     if total_found > 0:
         inserted, changes = sync_menus_to_supabase(sb, parsed)

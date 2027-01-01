@@ -5,6 +5,7 @@ from scrape_scvz import (
     infer_category,
     parse_croatian_date,
     parse_scvz_html,
+    parse_scvz_schedule_overrides,
     slugify_hr,
 )
 
@@ -174,6 +175,77 @@ class TestScvzScraper(unittest.TestCase):
         self.assertEqual(len(rem), 1)
         self.assertEqual(rem[0]["dish_id"], "d6")
         self.assertEqual({c["change_type"] for c in chg}, {"added", "removed"})
+
+    def test_parse_new_year_holiday_notice_and_year_rollover(self) -> None:
+        holiday_html = """
+        <div class="page-post-content">
+          <div class="breadcrumbs"><div class="container">SCV / Jelovnik</div></div>
+          <div class="container">
+            <h1 class="date-title">Studentski jelovnik <span class="date">01.01.2027.</span></h1>
+            <div class="row">
+              <div class="col-md-3"><div class="choose-date">Odaberi jelovnik po danima:</div></div>
+              <div class="col-md-9"></div>
+            </div>
+            <p class="has-medium-font-size wp-block-paragraph">
+              Od 28. – 30.12. restoran radi od 10 do 18 sati, a 31.12. i 1.1. (četvrtak i petak) ne radi.
+            </p>
+            <p class="has-medium-font-size wp-block-paragraph">
+              Od 2. do 6.1. restoran radi od 10 do 18 sati.
+            </p>
+          </div>
+        </div>
+        """
+        overrides = parse_scvz_schedule_overrides(holiday_html)
+        by_date = {ov["override_date"]: ov for ov in overrides}
+        self.assertEqual(len(by_date), 10)
+        self.assertNotIn("2027-01-12", by_date)
+
+        # Dec 28-30 of 2026: open 10:00-18:00
+        for d in ("2026-12-28", "2026-12-29", "2026-12-30"):
+            self.assertIn(d, by_date)
+            self.assertFalse(by_date[d]["is_closed"])
+            self.assertEqual(by_date[d]["open_time"], "10:00")
+            self.assertEqual(by_date[d]["close_time"], "18:00")
+            window_keys = [w["key"] for w in by_date[d]["windows"]]
+            self.assertEqual(window_keys, ["breakfast", "lunch", "orders_afternoon"])
+
+        # Dec 31, 2026 & Jan 1, 2027: closed all day
+        for d in ("2026-12-31", "2027-01-01"):
+            self.assertIn(d, by_date)
+            self.assertTrue(by_date[d]["is_closed"])
+            self.assertEqual(by_date[d]["windows"], [])
+
+        # Jan 2-6, 2027: open 10:00-18:00
+        for d in ("2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06"):
+            self.assertIn(d, by_date)
+            self.assertFalse(by_date[d]["is_closed"])
+            self.assertEqual(by_date[d]["open_time"], "10:00")
+            self.assertEqual(by_date[d]["close_time"], "18:00")
+
+        # Notice text preserved cleanly
+        self.assertIn("31.12. i 1.1.", by_date["2027-01-01"]["note"])
+        self.assertIn("Od 2. do 6.1.", by_date["2027-01-01"]["note"])
+
+        # Dish parser must not treat holiday paragraphs as dishes
+        self.assertEqual(parse_scvz_html(holiday_html), {})
+
+    def test_parse_single_holiday_and_shorthand_list(self) -> None:
+        html = """
+        <div class="page-post-content">
+          <div class="container">
+            <h1 class="date-title">Studentski jelovnik <span class="date">20.12.2026.</span></h1>
+            <p>24., 25. i 26.12. restoran ne radi. Od 27.12. do 30.12. restoran radi od 09:30 do 16:00 sati.</p>
+          </div>
+        </div>
+        """
+        overrides = parse_scvz_schedule_overrides(html)
+        by_date = {ov["override_date"]: ov for ov in overrides}
+        for d in ("2026-12-24", "2026-12-25", "2026-12-26"):
+            self.assertTrue(by_date[d]["is_closed"])
+        for d in ("2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"):
+            self.assertFalse(by_date[d]["is_closed"])
+            self.assertEqual(by_date[d]["open_time"], "09:30")
+            self.assertEqual(by_date[d]["close_time"], "16:00")
 
 
 if __name__ == "__main__":

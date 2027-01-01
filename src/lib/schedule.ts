@@ -33,6 +33,8 @@ export interface ResolvedScheduleStatus {
   dayOfWeek: number; // 0 = Sun, 1 = Mon ... 6 = Sat
   slot15m: number; // 0..95
   isOpen: boolean;
+  isHolidayOverride: boolean;
+  isClosedAllDay: boolean;
   openTime: string;
   closeTime: string;
   activeWindow: ScheduleWindow | null; // Active continuous meal (Doručak / Ručak / Večera)
@@ -471,6 +473,8 @@ export function resolveScheduleStatus(
     dayOfWeek: z.dayOfWeek,
     slot15m: z.slot15m,
     isOpen,
+    isHolidayOverride: Boolean(override),
+    isClosedAllDay: Boolean(rule.is_closed),
     openTime: rule.open_time,
     closeTime: rule.close_time,
     activeWindow,
@@ -528,7 +532,9 @@ export function canConfirmMealPeriod(
     return {
       allowed: false,
       state: "closed",
-      reason: "Menza je trenutno zatvorena.",
+      reason: schedule.isClosedAllDay
+        ? "Menza danas ne radi (blagdan / neradni dan)."
+        : "Menza je trenutno zatvorena.",
     };
   }
   if (mealPeriod === "all_day") {

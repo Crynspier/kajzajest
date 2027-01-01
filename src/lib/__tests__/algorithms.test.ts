@@ -244,6 +244,52 @@ describe("Zagreb schedule resolution & active-window confirmation lock", () => {
       "2026-07-15T15:30:00.000Z"
     );
   });
+
+  it("applies holiday closed and shortened-hours overrides accurately", () => {
+    const rules = [
+      ...DEFAULT_SCHEDULE_RULES,
+      {
+        day_type: "holiday_override" as const,
+        override_date: "2027-01-01",
+        open_time: "00:00",
+        close_time: "00:00",
+        windows: [],
+        note: "31.12. i 1.1. restoran ne radi.",
+        is_closed: true,
+      },
+      {
+        day_type: "holiday_override" as const,
+        override_date: "2027-01-02",
+        open_time: "10:00",
+        close_time: "18:00",
+        windows: [
+          { key: "breakfast", label: "Doručak", start: "10:00", end: "11:00", is_orders: false, meal_period: "breakfast" as const },
+          { key: "lunch", label: "Ručak", start: "11:00", end: "18:00", is_orders: false, meal_period: "lunch" as const },
+        ],
+        note: "Od 2. do 6.1. restoran radi od 10 do 18 sati.",
+        is_closed: false,
+      },
+    ];
+
+    const closedDay = resolveScheduleStatus(rules, new Date("2027-01-01T12:00:00Z"));
+    assert.equal(closedDay.isOpen, false);
+    assert.equal(closedDay.isHolidayOverride, true);
+    assert.equal(closedDay.isClosedAllDay, true);
+    assert.equal(closedDay.note, "31.12. i 1.1. restoran ne radi.");
+    assert.equal(canConfirmMealPeriod(closedDay, "2027-01-01", "lunch").state, "closed");
+
+    const shortOpen = resolveScheduleStatus(rules, new Date("2027-01-02T12:00:00Z"));
+    assert.equal(shortOpen.isOpen, true);
+    assert.equal(shortOpen.isHolidayOverride, true);
+    assert.equal(shortOpen.isClosedAllDay, false);
+    assert.equal(shortOpen.openTime, "10:00");
+    assert.equal(shortOpen.closeTime, "18:00");
+
+    const shortClosed = resolveScheduleStatus(rules, new Date("2027-01-02T18:00:00Z"));
+    assert.equal(shortClosed.isOpen, false);
+    assert.equal(shortClosed.isHolidayOverride, true);
+    assert.equal(shortClosed.isClosedAllDay, false);
+  });
 });
 
 describe("Sliding-window API rate limiter", () => {
